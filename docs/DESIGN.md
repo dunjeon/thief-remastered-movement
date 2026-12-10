@@ -412,6 +412,9 @@ its call at 0x140519B32 goes through a 14-byte `jmp [rip]` in the int3 gap at 0x
 wrapper that reports contact 1.0 only while the DLL makes its own jump. The jump itself removes
 the vertical velocity and sets the take-off speed, so a coyote jump from a fall is a full jump.
 
+**v0.2 test 2 (2026-12-10): coyote works** ("feels good"): coyote jumps at 34 and 117 ms after
+leaving the ground. Jump buffer not exercised in this run (fired once in test 1, before the contact fix).
+
 Side note: the native jump-held byte (+0x4B) would also allow a native "sticky jump" for
 mantling. Not needed now: Part 2 is done in script.
 
