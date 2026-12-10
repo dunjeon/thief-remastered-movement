@@ -495,9 +495,34 @@ easing and pushing. Ladders unchanged. The DLL rope logger stays on for this tes
 **v0.10 result:** many more catches, but typically the 1st try (started ~1.0 ft from the line, already
 touching: the engine grabs at ~1.17) failed and a retry from farther out grabbed; one fall failed all
 4 tries. Also 2 jump-offs were re-caught by the same rope 500 ms later.
--> **mod v0.11 (test):** rope stand-off 0.9 -> 1.6 ft (push makes a new touch, like ladders at 1.3 from
+-> v0.11 result: starting 1.6 ft out did not help (pushes go 1.6 -> 0.61 ft past the rope without a
+grab; most catches on the 3rd try); the no-re-catch rule had a bug (climb id already 0).
+**DLL v0.6 + mod v0.12 (test):** the DLL attaches the player to the rope directly (engine grab steps:
+model +0xC4/+0xDC, attach 0x1404E7180(model, 0), player state -> climbing) when falling (> 2 ft/s)
+within `[Rope] CatchReach` (2.0 ft) of the rope line at the player's height; not within 300 ms of
+leaving a climb, never the rope just jumped off (until ground). The script no longer catches ropes.
+Earlier: **mod v0.11 (test):** rope stand-off 0.9 -> 1.6 ft (push makes a new touch, like ladders at 1.3 from
 the face); after a JUMP off a ladder/rope that same object is never re-caught until ground or another
 climb (a drop/let-go still is, after 300 ms).
+
+## No fixed addresses (DLL v0.6, 2026-12-10)
+
+User rule: the mod must NOT be tied to one game build. Since v0.6 the DLL holds no exe addresses:
+- `tools/mksig.py` (dev time) disassembles 12 engine functions and writes `dll/sigs.h`: each whole
+  function as a byte pattern, every rel32 call/jump target and RIP-relative displacement wildcarded,
+  plus named "picks" (which instruction's target to read).
+- At start-up the DLL finds: the `jump`/`jumpblock` input records by name in the data sections
+  (callback at +0x68 must match its pattern) -> callbacks -> contact flags, player state, flags
+  function, jump function -> player id, physics table, contact check, try-grab -> model lookup,
+  attach, climb globals; `SDL3.dll!SDL_PollEvent` from the import table; the `armsw2` weapon table
+  from the string and a pointer to it; a 16-byte int3 run for the contact detour.
+- Cross-checks: jump and jumpblock must agree on shared globals; try-grab / lookup must agree with
+  the flags function. Anything missing or different -> that patch is off, logged, game unchanged.
+- Offline check (scratch script): the search run over the 1.1.7314 exe found every address exactly
+  once, all equal to the old fixed ones.
+- Still assumed (inside the patterns, so checked): struct offsets such as model +0x11C/+0xC4/+0xDC,
+  player state +0x24/+0x4B, ibvar callback at +0x68 (record layout, not in a pattern: a wrong guess
+  just finds nothing).
 
 ## Build order
 

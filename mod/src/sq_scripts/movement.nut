@@ -77,6 +77,7 @@ class ThiefMovement
 	m_catchFace = null;
 	m_catchDir = null;
 	m_climbId = 0;             // what Climbing() last found the player on
+	m_lastClimbId = 0;         // the ladder/rope of the last climb
 	m_climbStartT = -1;        // debug: when the current climb started (rope position logging)
 	m_climbLogged = 0;         // debug: rope position lines written for this climb
 	m_catchId = 0;             // what we're catching
@@ -270,7 +271,9 @@ class ThiefMovement
 		{
 			local o = null, hd = 0.0;
 			try { o = Object.Position(id); hd = Object.Facing(id).z * PI / 180.0; } catch (e) { o = null; }
-			if (o == null || id == m_skipCatchId)
+			// Ropes are caught by the DLL (winmm.dll v0.6+): it attaches the player like the engine's own
+			// grab. Pushing into a rope here was unreliable (the engine often doesn't register the touch).
+			if (o == null || id == m_skipCatchId || info.kind == "rope")
 				continue;
 			local rx = pos.x - o.x, ry = pos.y - o.y, rz = pos.z - o.z;
 			local cx, cy, d, tgt = null, fdx = 1.0, fdy = 0.0;
@@ -577,6 +580,7 @@ class ThiefMovement
 			}
 			m_catchTries = 0;
 			m_skipCatchId = -1;
+			m_lastClimbId = m_climbId;
 			m_lastClimbT = t;
 			m_wasClimb = true;
 			m_wasGround = false;
@@ -608,7 +612,7 @@ class ThiefMovement
 			if (m_jumped)
 				Log(format("jump%s (vz %.2f, hs %.2f): watching for a ledge", fromClimb ? " off a ladder/rope" : "", vz, hs));
 			if (fromClimb && m_jumped)
-				m_skipCatchId = m_climbId;
+				m_skipCatchId = m_lastClimbId;   // m_climbId is already 0 here
 			if (fromClimb)
 				m_noCatchUntil = t + (m_jumped ? MV_CATCH_JUMPOFF_MS : MV_CATCH_DROP_MS);
 		}

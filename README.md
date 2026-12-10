@@ -14,7 +14,9 @@ Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIG
 
 ## Layout
 
-- `dll/` - `winmm.dll` proxy that patches engine values at start-up. `./build.sh install`
+- `dll/` - `winmm.dll` proxy that patches the engine at start-up. No fixed addresses: it finds the
+  engine code by byte patterns (`dll/sigs.h`, made by `tools/mksig.py`); anything not recognised
+  after a game update is switched off and logged. `./build.sh install`
   (needs llvm-mingw). Settings: `ThiefMovement.ini`, log: `ThiefMovement.log` (game folder).
   Proton/Wine: `WINEDLLOVERRIDES="winmm=n,b" %command%` or a per-app DllOverride.
 - `mod/` - the Squirrel part (movement.kpf). `./build.sh install`.
