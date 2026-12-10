@@ -1,7 +1,7 @@
 # Thief Movement — design (current state)
 
 Thief: The Dark Project Remastered. Makes movement and combat more forgiving without adding moves.
-Current: **movement.kpf v0.15** (script) + **winmm.dll v0.11** (DLL). Not released.
+Current: **movement.kpf v0.15** (script) + **winmm.dll v0.12** (DLL, test). Not released.
 How each part was found and every failed attempt: [HISTORY.md](HISTORY.md).
 
 ## The two pieces
@@ -43,6 +43,15 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
 - Both call the engine's own jump function; its ground-contact check is routed through the DLL, which reports
   full contact only during these jumps.
 
+### 4b. Higher jump (DLL, v0.12)
+- Jump height x**1.25** (`[Jump] HeightScale`, 1.0–2.0). Game: strength 14.0 (take-off vz ~12.4 ft/s measured,
+  gravity 32 → ~2.4 ft); x1.25 height = strength x sqrt(1.25) = 15.65 (~13.8 ft/s, ~3.0 ft).
+- The `jump` and `jumpblock` callbacks load the strength with `movss xmm1,[rip+d]` from a SHARED .rdata
+  constant (14.0, other code may use it: not written). Both displacements are re-pointed at our own float in
+  an int3 gap. The jump function has no other callers, so only player jumps change (incl. jumping off
+  ladders/ropes, and the DLL's coyote/buffer jumps).
+- Not yet tested in game: fall damage / landing noise from the higher jump, effect on mantle feel.
+
 ### 5. Rope catch (DLL)
 - Falling (> 2 ft/s) within **2.0 ft** (`[Rope] CatchReach`) of a rope's line at the player's height: the DLL
   attaches the player, repeating the engine's grab: player model +0xC4 = rope, +0xDC = segment below the
@@ -68,6 +77,7 @@ Everything is found at start-up; nothing depends on the exe build number.
 | `armsw2` weapon-sphere rows (data write) | v0.1 |
 | `jump` + `jumpblock` callback pointers | v0.2 |
 | jump function's ground-contact call → 14 bytes of int3 padding → DLL | v0.2 |
+| jump strength load in both callbacks (disp32) → float in int3 padding | v0.12 |
 | import slot `SDL_PollEvent` (once per frame) | v0.2 |
 | rope attach + push (calls engine functions, writes player model / state) | v0.6, push v0.11 |
 
