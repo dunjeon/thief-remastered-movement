@@ -1,7 +1,7 @@
 # Thief Movement — design (current state)
 
 Thief: The Dark Project Remastered. Makes movement and combat more forgiving without adding moves.
-Current: **movement.kpf v0.15** (script) + **winmm.dll v0.12** (DLL, test). Not released.
+Current: **movement.kpf v0.15** (script) + **winmm.dll v0.14** (DLL). Not released.
 How each part was found and every failed attempt: [HISTORY.md](HISTORY.md).
 
 ## The two pieces
@@ -52,7 +52,7 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
   ladders/ropes, and the DLL's coyote/buffer jumps).
 - Not yet tested in game: fall damage / landing noise from the higher jump, effect on mantle feel.
 
-### 4c. Air control (DLL, v0.14, in test)
+### 4c. Air control (DLL, v0.14)
 - Probe v0.13 (standing jumps, stick forward mid-air): the engine keeps setting the control velocity in the air
   (axis 0 = 11 ft/s with full stick) but horizontal velocity stays 0.00: vanilla has no air control.
 - Every frame in the air (not climbing/mantling; player mode not 2/3/5/7, assumed swim/climb/slide/dead from the
@@ -107,6 +107,7 @@ always written. Script debug: `MV_DEBUG` in `movement.nut` (0 in anything releas
 | Hit spheres | user: "felt ok"; value confirmed after 20 s |
 | Coyote / buffer | coyote fired in 4 sessions; buffer confirmed once (66 ms); `jumpblock` binding never seen in a log |
 | Rope catch | one rope, one mission: 5/5, 0/1 (2 ft above the floor), 3/3 let-go re-catches; user: "seems better". Stuck rescue and rope push (v0.11) not yet tested |
+| Air control | log: forward 11 ft/s, back 5.5, sidestep 7.7 reached mid-air, running jumps keep speed; works from the first jump (v0.14 final); user: "feels pretty good" at Accel 25. Swimming/ladder interaction not tested |
 | DLL on Windows | never run |
 
 ## Known gaps
