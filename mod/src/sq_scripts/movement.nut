@@ -74,6 +74,9 @@ class ThiefMovement
 	m_catchTo = null;
 	m_catchFace = null;
 	m_catchDir = null;
+	m_climbId = 0;             // what Climbing() last found the player on
+	m_climbStartT = -1;        // debug: when the current climb started (rope position logging)
+	m_climbLogged = 0;         // debug: rope position lines written for this climb
 	m_catchId = 0;             // what we're catching
 	m_catchKind = "";
 	m_catchObjAt = null;       // its position when the catch started (debug: do ropes move?)         // horizontal unit vector from the player into the ladder/rope
@@ -132,6 +135,7 @@ class ThiefMovement
 			local r = Physics.GetClimbingObject(m_player, m_climbObj);
 			local id = 0;
 			try { id = r.tointeger(); } catch (e) { try { id = m_climbObj.tointeger(); } catch (e2) { id = 0; } }
+			m_climbId = id;
 			return id != 0;
 		}
 		catch (e)
@@ -544,6 +548,26 @@ class ThiefMovement
 		// On a ladder or rope: no assist while climbing; a jump off it counts like a jump off the ground.
 		if (Climbing())
 		{
+			if (!m_wasClimb)
+			{
+				m_climbStartT = t;
+				m_climbLogged = 0;
+			}
+			// Debug: where the player really is relative to a rope's object position (its anchor?),
+			// at the grab and 0.3 s / 1 s later, so the rope catch can aim where ropes really hang.
+			if (MV_DEBUG && m_climbLogged < 3 && t - m_climbStartT >= [0, 300, 1000][m_climbLogged])
+			{
+				++m_climbLogged;
+				local kind = m_climbId in m_climbList ? m_climbList[m_climbId].kind : "unknown";
+				try
+				{
+					local o = Object.Position(m_climbId);
+					local dx = pos.x - o.x, dy = pos.y - o.y;
+					Log(format("on %s %d (+%d ms): player is %.2f ft sideways from its position (dx %.2f dy %.2f), %.2f ft below it; vz %.2f",
+						kind, m_climbId, t - m_climbStartT, sqrt(dx * dx + dy * dy), dx, dy, o.z - pos.z, vz));
+				}
+				catch (e) {}
+			}
 			m_catchTries = 0;
 			m_lastClimbT = t;
 			m_wasClimb = true;
