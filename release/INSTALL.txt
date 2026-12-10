@@ -1,0 +1,29 @@
+Thief Movement (Thief: The Dark Project Remastered)
+by Athlon-x64
+
+More forgiving movement: a tapped jump at a reachable ledge still mantles, falling past a
+ladder or rope catches it, a jump pressed just after walking off an edge or just before
+landing still jumps, and the sword/blackjack hits a little more easily.
+
+Two parts: mods/movement.kpf (script mod) and game/winmm.dll + game/ThiefMovement.ini
+(goes in the game folder). The installer puts both in place.
+
+INSTALL (quit the game first; start it once before installing if you never have)
+  Windows:            double-click INSTALL.bat
+  Linux / Steam Deck: run ./install_linux.sh (needs python3, which SteamOS has)
+
+The installer finds the game through Steam and:
+  - copies mods/movement.kpf into the game's mods folder and adds it to mod_path in cam_mod.ini
+    (backup: cam_mod.ini.bak-movement)
+  - copies winmm.dll and ThiefMovement.ini into the game folder (ThiefMovement.ini is always
+    replaced with the shipped settings; a winmm.dll from another mod is never replaced)
+  - Linux only: tells Proton to load our winmm.dll for this game (user.reg in the game's
+    Proton prefix, backup: user.reg.bak-movement). Same effect as the launch option
+    WINEDLLOVERRIDES="winmm=n,b" %command%
+If the game is not found, drag the game folder onto INSTALL.bat, or run
+./install_linux.sh "/path/to/game".
+
+SETTINGS: ThiefMovement.ini in the game folder (edit with the game closed; a reinstall
+puts the shipped values back).
+UNINSTALL: UNINSTALL.bat (Windows) or ./uninstall_linux.sh (Linux).
+UPDATE:    just run the new version's installer.
