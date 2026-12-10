@@ -52,6 +52,17 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
   ladders/ropes, and the DLL's coyote/buffer jumps).
 - Not yet tested in game: fall damage / landing noise from the higher jump, effect on mantle feel.
 
+### 4c. Air control (DLL, v0.14, in test)
+- Probe v0.13 (standing jumps, stick forward mid-air): the engine keeps setting the control velocity in the air
+  (axis 0 = 11 ft/s with full stick) but horizontal velocity stays 0.00: vanilla has no air control.
+- Every frame in the air (not climbing/mantling; player mode not 2/3/5/7, assumed swim/climb/slide/dead from the
+  Dark enum, untested), horizontal velocity is pushed toward the control velocity, rotated by the player's
+  heading, at `[Air] Accel` = 25 ft/s², never past that speed in that direction (momentum kept, no speed gain).
+- Heading: script binding "Facing" (found by its name pointer in the binding table, pattern OBJ_FACING) → object
+  service, vtable +0xA0 (out vec3, obj). Convention (z = heading in degrees; sidestep sign) is confirmed on the
+  ground first: walking with only forward / only sidestep must move along the heading. Until confirmed, nothing.
+- Control block layout (+0x1DC axis on, +0x1E8 speed) checked by the SET_CTL pattern (from MODE_FN).
+
 ### 5. Rope catch (DLL)
 - Falling (> 2 ft/s) within **2.0 ft** (`[Rope] CatchReach`) of a rope's line at the player's height: the DLL
   attaches the player, repeating the engine's grab: player model +0xC4 = rope, +0xDC = segment below the

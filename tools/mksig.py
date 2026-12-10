@@ -34,14 +34,16 @@ FUNCS = {
     "LOOKUP": (0x140040210, {}),
     "ATTACH": (0x1404E7180, {}),
     "CTL_FN": (0x140506090, {}),
-    "MODE_FN": (0x1401A30D0, {}),
+    "MODE_FN": (0x1401A30D0, {"SET_CTL": 0x1401A3206}),
+    "SET_CTL": (0x140515C80, {}),
+    "OBJ_FACING": (0x1402EBA40, {"OBJ_SVC": 0x1402EBB66}, 0x1402EBC00),   # next function follows without padding
     "MODE7_FN": (0x1401A2DF0, {}),
     "CONTACT_FN": (0x1405191E0, {}),
 }
 
 LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$")
 
-def disasm(start):
+def disasm(start, end=None):
     out = subprocess.run([OD, "-d", f"--start-address={start:#x}", f"--stop-address={start + 0x2000:#x}", EXE],
                          capture_output=True, text=True, check=True).stdout
     insns = []
@@ -56,6 +58,8 @@ def disasm(start):
             continue
         if text.startswith("int3") and insns:                  # padding after the function: done
             break
+        if end is not None and ip >= end:
+            break
         insns.append((ip, bs, text))
     return insns
 
@@ -68,8 +72,8 @@ def target_of(text):
         return int(m.group(2), 16)
     return None
 
-def sig(name, start, picks):
-    insns = disasm(start)
+def sig(name, start, picks, end=None):
+    insns = disasm(start, end)
     pat, mask, rel = bytearray(), bytearray(), {}
     for ip, bs, text in insns:
         off = ip - start
@@ -98,8 +102,8 @@ print("#pragma once")
 print("#include <stdint.h>")
 print("struct SigPick { const char *name; uint16_t dispOfs, endOfs; };")
 print("struct Sig { const char *name; uint16_t len; const uint16_t *pat; const SigPick *picks; int nPicks; };")
-for name, (start, picks) in FUNCS.items():
-    pat, mask, out = sig(name, start, picks)
+for name, (start, picks, *end) in FUNCS.items():
+    pat, mask, out = sig(name, start, picks, *end)
     vals = [b if k else 0x100 for b, k in zip(pat, mask)]
     print(f"static const uint16_t PAT_{name}[{len(vals)}] = {{")
     for i in range(0, len(vals), 16):
