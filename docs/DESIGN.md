@@ -285,6 +285,11 @@ reach and jump speed, and patch them in memory at startup.
   9.6 s). A climb ends at the top with a mantle (vz 10-13, then the freeze).
 - **R1 jump input:** no script message at all on a jump (the player only got
   Damage, Slain, Timer, Sim, mode changes). Messages are a dead end for R1.
+- **Second test (2026-12-10): no failed mantle found.** The user tried to make
+  mantles fail and couldn't: "if I wanted to make it, I did". About 15 mantles in the
+  log (from jumps, walk-offs and standing), ledges from about 3.5 to 8 ft. The only
+  jump into a ledge without a mantle faced a 7.4-7.7 ft ledge (too high, as expected).
+  The engine's `new_mantle` already does the job; Part 2 has nothing to fix so far.
 - Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
   the wall).
 
