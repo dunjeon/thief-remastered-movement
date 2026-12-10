@@ -260,7 +260,8 @@ static bool gWasGround = false;
 static bool gJumpedThisGround = false;  // the engine (or we) jumped during the current/last ground stretch
 static bool gLeftByJump = true;         // the last time the player left the ground it was a jump
 static double gLastGroundT = -1e9, gLastJumpT = -1e9, gPressT = -1e9, gLastClimbT = -1e9;
-static const double REGRAB_MS = 500;   // no falling grab this soon after leaving a ladder/rope
+static const double REGRAB_JUMP_MS = 500, REGRAB_DROP_MS = 300;  // no falling grab this soon after jumping off / letting go
+static double gRegrabMs = REGRAB_JUMP_MS;
 static DWORD gGameThread = 0;
 static const double JUMP_CONTACT_MS = 250;  // ground contact this soon after a jump is still the take-off
 
@@ -306,9 +307,12 @@ static void frameTick() {
         if (!climb && sWasClimb) logLine("climb ended");
         sWasClimb = climb; sOurGrab = false;
     }
+    static bool sClimbPrev = false;
+    if (!climb && sClimbPrev) gRegrabMs = (t - gLastJumpT < 200) ? REGRAB_JUMP_MS : REGRAB_DROP_MS;
+    sClimbPrev = climb;
     if (climb) gLastClimbT = t;
     else if (gGrabFalling && !mantle && !g32(JUMP_FLAGS.terrain) && !g32(JUMP_FLAGS.object)
-             && t - gLastClimbT > REGRAB_MS) {
+             && t - gLastClimbT > gRegrabMs) {
         ((TryGrabFn)(gBase + RVA_TRYGRAB_FN))(g32(RVA_PLAYER_ID));
         ++sTries;
         ((FlagsFn)(gBase + RVA_FLAGS_FN))();

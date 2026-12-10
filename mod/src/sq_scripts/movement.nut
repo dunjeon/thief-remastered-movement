@@ -9,9 +9,13 @@
 // Then the player is lifted onto the ledge in two quick moves (up, then forward). The engine's own
 // mantle also moves the player ~3.4 ft in one frame, so this looks the same.
 //
+// Ladder/rope catch: while falling, a ladder or rope within reach (rays around the player) gets the
+// player eased against it, facing it, so the engine's grab (called every airborne frame by the
+// optional winmm.dll; otherwise the engine's own first-touch grab) catches it.
+//
 // Design and measurements: docs/DESIGN.md in the thief-movement repo.
 
-const MV_DEBUG = 0;
+const MV_DEBUG = 1;
 
 const MV_JUMP_VZ = 9.0;        // leaving the ground faster than this upward = a jump (measured 10.1-12.9)
 const MV_GROUND = 3.4;         // floor within this below the player's centre = on the ground (standing ~3.0)
@@ -27,6 +31,12 @@ const MV_CONFIRM_LADDER_MS = 200; // jumps off a ladder/rope: the engine's own c
 const MV_LIFT_MS = 200;        // the smooth lift up (fast at first, easing off at the top)
 const MV_ONTO_MS = 120;        // the smooth move forward onto the ledge
 const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player still this long (like the engine's mantle)
+const MV_CATCH_REACH = 2.5;    // ft from the centre: a ladder/rope this close while falling gets caught (touching ~1.2-1.3)
+const MV_CATCH_GAP = 1.1;      // ft from the centre to the ladder/rope surface after the ease (a little into contact)
+const MV_CATCH_FALL_VZ = -2.0; // only while falling faster than this
+const MV_CATCH_JUMPOFF_MS = 500; // no catch this long after jumping off a ladder/rope
+const MV_CATCH_DROP_MS = 300;  // ... or after letting go of one (a short drop still lands; a long fall catches again)
+const MV_CATCH_MS = 120;       // the ease against the ladder/rope
 
 class ThiefMovement
 {
@@ -53,6 +63,13 @@ class ThiefMovement
 	m_from = null;             // where the assist started
 	m_dest = null;
 	m_settleUntil = -1;        // hold the player on the ledge spot until this time
+	m_climbable = null;        // object id -> "ladder"/"rope"/false (cache)
+	m_noCatchUntil = -100000;  // no ladder/rope catch before this time
+	m_catchT = -1;             // catch ease in progress: start time
+	m_catchFrom = null;
+	m_catchTo = null;
+	m_catchFace = null;
+	m_catchTries = 0;          // catches tried this airtime
 
 	constructor()
 	{
@@ -60,6 +77,7 @@ class ThiefMovement
 		m_hitObj = object();
 		m_vel = vector();
 		m_climbObj = object();
+		m_climbable = {};
 	}
 
 	function Log(s)
@@ -107,6 +125,70 @@ class ThiefMovement
 			print("[ThiefMovement] Physics.GetClimbingObject not available: " + e);
 			return false;
 		}
+	}
+
+	function HitId()
+	{
+		try { return m_hitObj.tointeger(); } catch (e) {}
+		try { return m_hitObj.id; } catch (e2) {}
+		return 0;
+	}
+
+	// "ladder" (box with climbable sides), "rope", or false.
+	function ClimbKind(id)
+	{
+		if (id <= 0)
+			return false;
+		if (id in m_climbable)
+			return m_climbable[id];
+		local kind = false;
+		try
+		{
+			if (Property.Possessed(id, "PhysRope"))
+				kind = "rope";
+		}
+		catch (e) {}
+		if (!kind)
+		{
+			try
+			{
+				local sides = Property.Get(id, "PhysAttr", "Climbable Sides");
+				if (sides != null && sides.tointeger() != 0)
+					kind = "ladder";
+			}
+			catch (e) {}
+		}
+		m_climbable[id] <- kind;
+		if (kind)
+		{
+			local nm = "";
+			try { nm = Object.GetName(id) + ""; } catch (e) {}
+			Log(format("object %d (%s) is a %s", id, nm, kind));
+		}
+		return kind;
+	}
+
+	// While falling: nearest ladder/rope within reach around the player, or null.
+	function FindClimbable(pos)
+	{
+		local best = null;
+		for (local a = 0; a < 8; ++a)
+		{
+			local ang = a * PI / 4.0;
+			local dx = cos(ang), dy = sin(ang);
+			foreach (oz in [1.2, 0.0, -1.2])
+			{
+				local from = vector(pos.x, pos.y, pos.z + oz);
+				local d = Ray(from, vector(from.x + dx * MV_CATCH_REACH, from.y + dy * MV_CATCH_REACH, from.z));
+				if (d == null || (best != null && d >= best.d))
+					continue;
+				local id = HitId();
+				local kind = ClimbKind(id);
+				if (kind)
+					best = { d = d, dx = dx, dy = dy, id = id, kind = kind };
+			}
+		}
+		return best;
 	}
 
 	// Is there a ledge we can put the player on, along (dx, dy)? Returns a table with the destination
@@ -218,6 +300,30 @@ class ThiefMovement
 			return;
 		}
 
+		// Ladder/rope catch ease in progress: a few frames sliding against it, turned to face it.
+		if (m_catchT >= 0)
+		{
+			if (Climbing())
+			{
+				Log(format("catch: climbing after %d ms", t - m_catchT));
+				m_catchT = -1;
+				return;
+			}
+			local e = t - m_catchT;
+			if (e >= MV_CATCH_MS + 250)
+			{
+				m_catchT = -1;
+				Log("catch: no grab after the ease (no DLL, or not a climbable side)");
+				return;
+			}
+			local u = e >= MV_CATCH_MS ? 1.0 : e.tofloat() / MV_CATCH_MS;
+			local k = u * u * (3.0 - 2.0 * u);
+			local p = Object.Position(m_player);
+			Object.Teleport(m_player, vector(m_catchFrom.x + (m_catchTo.x - m_catchFrom.x) * k,
+				m_catchFrom.y + (m_catchTo.y - m_catchFrom.y) * k, p.z), m_catchFace);
+			return;
+		}
+
 		// Settle: no sideways movement for a moment, so pushing forward doesn't carry you on.
 		if (m_settleUntil >= 0)
 		{
@@ -252,6 +358,7 @@ class ThiefMovement
 
 		if (ground)
 		{
+			m_catchTries = 0;
 			m_lastGroundT = t;
 			m_wasGround = true;
 			m_wasClimb = false;
@@ -264,6 +371,7 @@ class ThiefMovement
 		// On a ladder or rope: no assist while climbing; a jump off it counts like a jump off the ground.
 		if (Climbing())
 		{
+			m_catchTries = 0;
 			m_lastClimbT = t;
 			m_wasClimb = true;
 			m_wasGround = false;
@@ -294,6 +402,27 @@ class ThiefMovement
 			}
 			if (m_jumped)
 				Log(format("jump%s (vz %.2f, hs %.2f): watching for a ledge", fromClimb ? " off a ladder/rope" : "", vz, hs));
+			if (fromClimb)
+				m_noCatchUntil = t + (m_jumped ? MV_CATCH_JUMPOFF_MS : MV_CATCH_DROP_MS);
+		}
+		// Falling next to a ladder or rope: ease against it (not during a ledge assist / sighting).
+		if (vz < MV_CATCH_FALL_VZ && t >= m_noCatchUntil && m_seen == null && m_catchTries < 3)
+		{
+			local c = FindClimbable(pos);
+			if (c != null)
+			{
+				++m_catchTries;
+				local move = c.d - MV_CATCH_GAP;
+				if (move < 0.0)
+					move = 0.0;
+				m_catchFrom = vector(pos.x, pos.y, pos.z);
+				m_catchTo = vector(pos.x + c.dx * move, pos.y + c.dy * move, pos.z);
+				local f = Object.Facing(m_player);
+				m_catchFace = vector(f.x, f.y, atan2(c.dy, c.dx) * 180.0 / PI);
+				m_catchT = t;
+				Log(format("catch: %s %d at %.2f ft while falling (vz %.2f), easing %.2f ft and facing it", c.kind, c.id, c.d, vz, move));
+				return;
+			}
 		}
 		if (!m_jumped || m_done)
 			return;
