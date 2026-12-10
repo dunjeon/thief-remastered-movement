@@ -68,7 +68,7 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
   a frame counts only at full walk speed (within 0.3 ft/s, so sliding along a wall never counts) and is a miss
   only beyond 60 degrees off; off after 120 misses that outnumber good frames 4:1. DLL 0.16 counted 20+ degrees
   at 1.0 ft/s, and a sidestep along a slanted wall (26 degrees off) switched air control off 28 s into a new
-  game (user log, 2026-12-10); with 0.18 the same test kept it on.
+  game (user log, 2026-12-10); retest with 0.18 (new game, sidestepping along walls): stayed on.
 - Control block layout (+0x1DC axis on, +0x1E8 speed) checked by the SET_CTL pattern (from MODE_FN).
 
 ### 5. Rope catch (DLL)
