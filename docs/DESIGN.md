@@ -112,7 +112,7 @@ always written. Script debug: `MV_DEBUG` in `movement.nut` (0 in anything releas
 | Rope catch | one rope, one mission: 5/5, 0/1 (2 ft above the floor), 3/3 let-go re-catches; user: "seems better". Stuck rescue and rope push (v0.11) not yet tested |
 | Higher jump | log: strength 14.00 -> 15.65 applied every session since v0.12, take-off vz 14.5 (was ~12.4); user: "height feels ok" at x1.25. Fall damage / landing noise not checked |
 | Air control | v0.14 log: forward 11 / back 5.5 / sidestep 7.7 ft/s reached, running jumps keep speed, works from the first jump; user: "feels pretty good" (Accel 25). v0.15 log (43 airborne stretches): jumps steer through the fall; walk-offs/drops (engine mode 6 too, but no jump press, vz 0 at take-off) and swimming (mode 2) get none; user: "seems ok now". Ladder catch + air control after a jump: user tested, "ok" (debug log was off, no log evidence) |
-| Sweep fixes (v0.16 DLL) | swim test: 8 coyote/buffer jumps skipped while swimming, top swim speed 9.2 ft/s (was 19.9 with spam-jumping); coyote + buffer still fired on land; user: "feels good". Air control with CoyoteMs=0 + BufferMs=0 and the load-mid-air reset: not tested in game |
+| Sweep fixes (v0.16 DLL) | swim test: 8 coyote/buffer jumps skipped while swimming, top swim speed 9.2 ft/s (was 19.9 with spam-jumping); coyote + buffer still fired on land; user: "feels good". Air control with CoyoteMs=0 + BufferMs=0: tested, steering 0 -> 3.8..10 ft/s in 5 jumps. Load-mid-air reset: not tested (user: non-issue) |
 | DLL on Windows | never run |
 
 ## Known gaps
