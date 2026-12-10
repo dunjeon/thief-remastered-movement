@@ -230,18 +230,18 @@ class MoveProbe
 		if (!m_wasGround && ground && m_air != null)
 		{
 			local a = m_air;
-			local base = format("after %d ms: peak %.2f, end %.2f, take-off vz %.2f hs %.2f",
+			local summary = format("after %d ms: peak %.2f, end %.2f, take-off vz %.2f hs %.2f",
 				(t - m_takeoffT).tointeger(), m_peakZ - m_takeoffZ, feetZ - m_takeoffZ, a.takeVz, a.takeHs);
 			local near = "";
 			if (a.best != null)
 				near = format(" | closest wall %.2f, ledge %.2f above take-off floor (peak was %.2f), room %s, angle %s, pitch %.1f, hs there %.2f, bumps %d",
 					a.best.wall, a.bestRel, m_peakZ - m_takeoffZ, MPf(a.best.room), MPf(a.best.angle), a.bestPitch, a.bestHs, a.bumps);
 			if (a.freeze)
-				MPLog("MANTLE OK " + base + near);
+				MPLog("MANTLE OK " + summary + near);
 			else if (a.best != null && a.best.wall <= 2.0 && a.bestRel >= 1.0 && a.bestRel <= 8.0 && (a.best.room == null || a.best.room >= 2.0) && !climbing)
-				MPLog("*** MISS? " + base + near);
+				MPLog("*** MISS? " + summary + near);
 			else
-				MPLog("LAND " + base + near);
+				MPLog("LAND " + summary + near);
 			m_air = null;
 		}
 		m_wasGround = ground;
