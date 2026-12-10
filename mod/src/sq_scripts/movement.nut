@@ -37,6 +37,8 @@ const MV_CATCH_FALL_VZ = -2.0; // only while falling faster than this
 const MV_CATCH_JUMPOFF_MS = 500; // no catch this long after jumping off a ladder/rope
 const MV_CATCH_DROP_MS = 300;  // ... or after letting go of one (a short drop still lands; a long fall catches again)
 const MV_CATCH_MS = 120;       // the ease against the ladder/rope
+const MV_SCAN_PER_FRAME = 200; // object ids looked at per frame (finds ladders/ropes; rays don't hit ladders)
+const MV_SCAN_MAX_ID = 12000;  // highest object id scanned
 
 class ThiefMovement
 {
@@ -71,6 +73,9 @@ class ThiefMovement
 	m_catchFace = null;
 	m_catchTries = 0;          // catches tried this airtime
 	m_scanLogT = -1;           // debug: last "catch scan" line
+	m_climbList = null;        // known ladders/ropes: id -> { kind, size (ladder box) or len (rope) }
+	m_archIds = null;          // archetype name -> id (cache)
+	m_scanId = 1;              // next object id to look at (the scan runs a few hundred ids per frame)
 
 	constructor()
 	{
@@ -79,6 +84,8 @@ class ThiefMovement
 		m_vel = vector();
 		m_climbObj = object();
 		m_climbable = {};
+		m_climbList = {};
+		m_archIds = {};
 	}
 
 	function Log(s)
@@ -148,7 +155,9 @@ class ThiefMovement
 		{
 			try
 			{
-				local a = Object.Named(arch);
+				if (!(arch in m_archIds))
+					m_archIds[arch] <- Object.Named(arch);
+				local a = m_archIds[arch];
 				local r = a != 0 && Object.InheritsFrom(id, a);
 				notes += format(" inherits %s=%s", arch, r ? "yes" : "no");
 				if (r && !kind)
@@ -176,29 +185,103 @@ class ThiefMovement
 		local nm = "";
 		try { nm = Object.GetName(id) + ""; } catch (e) {}
 		try { nm += " / " + Object.GetName(Object.Archetype(id)); } catch (e) {}
-		Log(format("object %d (%s): %s |%s", id, nm, kind ? kind : "not climbable", notes));
+		if (kind)
+			Log(format("object %d (%s): %s |%s", id, nm, kind, notes));
 		return kind;
 	}
 
-	// While falling: nearest ladder/rope within reach around the player, or null.
+	// Background scan: a few hundred object ids per frame, forever (new rope arrows get found too).
+	function ScanStep()
+	{
+		for (local n = 0; n < MV_SCAN_PER_FRAME; ++n)
+		{
+			local id = m_scanId;
+			m_scanId = m_scanId >= MV_SCAN_MAX_ID ? 1 : m_scanId + 1;
+			if (m_scanId == 1)
+				Log(format("scan: pass done, %d ladders/ropes known", m_climbList.len()));
+			local exists = false;
+			try { exists = Object.Exists(id); } catch (e) {}
+			if (!exists)
+			{
+				if (id in m_climbList)
+					delete m_climbList[id];
+				if (id in m_climbable)
+					delete m_climbable[id];
+				continue;
+			}
+			if (id in m_climbList)
+				continue;
+			local kind = ClimbKind(id);
+			if (!kind)
+				continue;
+			local info = { kind = kind, size = null, len = null };
+			if (kind == "ladder")
+			{
+				try
+				{
+					local v = Property.Get(id, "PhysDims", "Size");
+					info.size = vector(v.x.tofloat(), v.y.tofloat(), v.z.tofloat());
+				}
+				catch (e) { info.size = null; }
+				if (info.size == null || info.size.x <= 0.0 || info.size.y <= 0.0 || info.size.z <= 0.0)
+				{
+					Log(format("scan: ladder %d has no usable PhysDims Size, using 0.5 x 1.5 x 12", id));
+					info.size = vector(0.5, 1.5, 12.0);
+				}
+			}
+			else
+			{
+				try { info.len = Property.Get(id, "PhysRope", "Desired Length").tofloat(); } catch (e) { info.len = null; }
+				if (info.len == null || info.len <= 0.0)
+				{
+					Log(format("scan: rope %d has no usable PhysRope Desired Length, using 20", id));
+					info.len = 20.0;
+				}
+			}
+			m_climbList[id] <- info;
+			Log(format("scan: %s %d, %s", kind, id, kind == "ladder"
+				? format("box %.2f x %.2f x %.2f", info.size.x, info.size.y, info.size.z) : format("length %.1f", info.len)));
+		}
+	}
+
+	// While falling: nearest ladder/rope within reach, measured from the player's centre to its
+	// surface (ladder box) or line (rope). Returns { d, dx, dy, id, kind } or null.
 	function FindClimbable(pos)
 	{
 		local best = null;
-		for (local a = 0; a < 8; ++a)
+		foreach (id, info in m_climbList)
 		{
-			local ang = a * PI / 4.0;
-			local dx = cos(ang), dy = sin(ang);
-			foreach (oz in [1.2, 0.0, -1.2])
+			local o = null, hd = 0.0;
+			try { o = Object.Position(id); hd = Object.Facing(id).z * PI / 180.0; } catch (e) { o = null; }
+			if (o == null)
+				continue;
+			local rx = pos.x - o.x, ry = pos.y - o.y, rz = pos.z - o.z;
+			local cx, cy, d;
+			if (info.kind == "ladder")
 			{
-				local from = vector(pos.x, pos.y, pos.z + oz);
-				local d = Ray(from, vector(from.x + dx * MV_CATCH_REACH, from.y + dy * MV_CATCH_REACH, from.z));
-				if (d == null || (best != null && d >= best.d))
+				// Into the box's frame (ladders stand upright: heading only), clamp, back out.
+				local c = cos(hd), sn = sin(hd);
+				local lx = rx * c + ry * sn, ly = -rx * sn + ry * c;
+				local hx = info.size.x / 2.0, hy = info.size.y / 2.0, hz = info.size.z / 2.0;
+				if (rz < -hz - 1.0 || rz > hz + 1.0)
 					continue;
-				local id = HitId();
-				local kind = ClimbKind(id);
-				if (kind)
-					best = { d = d, dx = dx, dy = dy, id = id, kind = kind };
+				local qx = lx < -hx ? -hx : (lx > hx ? hx : lx);
+				local qy = ly < -hy ? -hy : (ly > hy ? hy : ly);
+				cx = o.x + qx * c - qy * sn;
+				cy = o.y + qx * sn + qy * c;
 			}
+			else
+			{
+				if (rz > 1.0 || rz < -info.len - 1.0)
+					continue;
+				cx = o.x;
+				cy = o.y;
+			}
+			local ex = cx - pos.x, ey = cy - pos.y;
+			d = sqrt(ex * ex + ey * ey);
+			if (d > MV_CATCH_REACH || d < 0.01 || (best != null && d >= best.d))
+				continue;
+			best = { d = d, dx = ex / d, dy = ey / d, id = id, kind = info.kind };
 		}
 		return best;
 	}
@@ -282,6 +365,7 @@ class ThiefMovement
 		if (!m_player)
 			return;
 		local t = Engine.SimTime();
+		ScanStep();
 
 		// Assist in progress: a small move every frame, up (ease-out) then onto the ledge (smoothstep).
 		if (m_stepT >= 0)
