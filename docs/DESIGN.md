@@ -510,6 +510,15 @@ mantling, sinking ~0.1 ft/s while pushing the rope aside; jump presses = "in the
 -> **DLL v0.7 + mod v0.13 (test):** the rope/ladder just left (jump OR let go) is never re-caught until
 the ground; "stuck" rescue: airborne, |vz| < 1 ft/s for 400 ms, within reach of a rope -> attach (any
 rope, even the one just left).
+**v0.7 test:** jump-offs never re-caught; the DLL never re-caught a let-go; but the ENGINE's own touch
+grab re-caught 2 of 4 let-gos mid-fall (the player drops straight down at the 1.0 ft grab distance). One
+DLL attach ~2 ft above the floor didn't take (harmless). Hover not reproduced. User: the mod should make
+it better, not keep engine quirks -> block the engine re-grab too.
+**DLL v0.8 (test):** try-grab has 4 callers: the jump function (jump-press grab, kept) and 3 in the touch
+handler (rope touching an object -> try-grab(other); generic first-touch). The DLL scans code for E8
+calls to the try-grab (found via the jump-function pattern), skips the jump function's, requires
+`mov ecx,[reg+0x18]` before each, and routes them through `hookTouchGrab`: refuses the player's grab while
+not climbing and within 2.5 ft of the rope just left (until the ground). Climbing clears the block.
 Earlier: **mod v0.11 (test):** rope stand-off 0.9 -> 1.6 ft (push makes a new touch, like ladders at 1.3 from
 the face); after a JUMP off a ladder/rope that same object is never re-caught until ground or another
 climb (a drop/let-go still is, after 300 ms).
