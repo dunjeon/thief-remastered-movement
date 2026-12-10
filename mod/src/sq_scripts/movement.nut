@@ -34,6 +34,8 @@ const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player st
 const MV_CATCH_REACH = 2.5;    // ft from the centre: a ladder/rope this close while falling gets caught (touching ~1.2-1.3)
 const MV_CATCH_STAND = 1.3;    // ft from the centre to the ladder face / rope after the ease (just short of touching)
 const MV_CATCH_STAND_ROPE = 0.9; // ropes are thin: stand closer
+const MV_CATCH_ROPE_VZ = -2.0; // ft/s: a rope catch slows the fall to this (DLL v0.5 log: rope grabs only
+                               // happened from slow falls, -2..-4; at -10..-23 the player passed through the rope)
 const MV_CATCH_PUSH = 4.0;     // ft/s sideways into the ladder/rope after the ease, so the physics registers a real touch
 const MV_CATCH_FALL_VZ = -2.0; // only while falling faster than this
 const MV_CATCH_JUMPOFF_MS = 500; // no catch this long after jumping off a ladder/rope
@@ -497,7 +499,10 @@ class ThiefMovement
 				catch (e2) {}
 			}
 			Physics.GetVelocity(m_player, m_vel);
-			Physics.SetVelocity(m_player, vector(m_catchDir.x * MV_CATCH_PUSH, m_catchDir.y * MV_CATCH_PUSH, m_vel.z));
+			local cvz = m_vel.z;
+			if (m_catchKind == "rope" && cvz < MV_CATCH_ROPE_VZ)
+				cvz = MV_CATCH_ROPE_VZ;
+			Physics.SetVelocity(m_player, vector(m_catchDir.x * MV_CATCH_PUSH, m_catchDir.y * MV_CATCH_PUSH, cvz));
 			return;
 		}
 

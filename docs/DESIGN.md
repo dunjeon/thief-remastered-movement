@@ -482,6 +482,16 @@ while climbing, up to 4 s after letting go, or within 10 ft of a rope, it logs t
 submodel 0, model +0xC4/+0xDC, and the rope's nearest segment, segment 0 and last segment.
 Checks: the three table references and the try-grab bytes at 0x1404DEA26/0x1404DEA2F/0x1404DEB80.
 
+**DLL v0.5 test result (2026-12-10, rope 3106, 8 segments, 30 ft):** layout confirmed: segment 0 at
+the top, 3.94 ft apart; while climbing the player is exactly 1.00 ft from the nearest segment and
+model +0xDC = the segment below the player. **The rope hardly swings**: every segment stayed within
+0.1-0.6 ft of the anchor's vertical line, even right after letting go. So Option B's premise was
+wrong: the script's anchor line is accurate enough. The real split is **fall speed**: all catches
+that worked started at vz -2..-3.7 (one at -14 near the bottom); all misses at vz -10..-23, with the
+player passing 0.02-0.2 ft from the line (straight through it) without a grab.
+-> **mod v0.10 (test):** during a rope catch the fall is slowed to -2 ft/s (`MV_CATCH_ROPE_VZ`) while
+easing and pushing. Ladders unchanged. The DLL rope logger stays on for this test.
+
 ## Build order
 
 1. Research R4 → **Part 1** (hit shapes). Quick, independent, you feel it right away.
