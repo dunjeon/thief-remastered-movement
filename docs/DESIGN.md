@@ -1,6 +1,6 @@
 # Thief Movement — design
 
-Status (2026-12-10): Part 1 done (winmm.dll v0.1); Part 2 mantle assist v0.3 in test.
+Status (2026-12-10): Part 1 done (winmm.dll v0.1); Part 2 done (mod v0.8, forgiving mantle); Part 3 coyote time: research.
 
 ## Changed game values
 
@@ -21,6 +21,26 @@ more forgiving without changing how the game plays:
 4. **DLL patch** (optional, last): changes the engine's built-in mantle and jump numbers.
 
 Each part has its own on/off switch and can be tested alone.
+
+## Mod behaviour values (no engine value changed)
+
+The script mod (`mod/`, movement.kpf) changes no engine data; it decides when to help. Final
+values of the forgiving mantle (Part 2, mod v0.8, 2026-12-10, user-tested at a gap, off
+ladders and off a rope arrow):
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `MV_JUMP_VZ` | 9.0 ft/s | leaving the ground or a ladder/rope faster than this upward = a jump (real jumps 10.1-13.97) |
+| `MV_GROUND_GRACE` | 150 ms | the jump must start within this of the ground/ladder |
+| `MV_WALL_REACH` | 1.6 ft | wall ahead at chest (+0.5) or waist (-1.2 ft from the centre) |
+| `MV_LEDGE_MIN` / `MV_LEDGE_MAX` | 1.0 / 5.0 ft | ledge top above the feet |
+| `MV_ONTO` | 1.1 ft | where the player is put, past the wall face (needs floor there) |
+| `MV_ROOM_CROUCH` | 3.6 ft | minimum headroom on the ledge |
+| `MV_CONFIRM_MS` | 50 ms | wait for an engine grab (held jump grabs at once); first sighting kept |
+| `MV_CONFIRM_LADDER_MS` | 200 ms | same, for jumps off a ladder/rope (engine climb-off comes ~0.1-0.15 s later) |
+| `MV_LIFT_MS` / `MV_ONTO_MS` | 200 / 120 ms | smooth lift (ease-out), then onto the ledge (smoothstep) |
+| `MV_SETTLE_MS` | 250 ms | hold still on the ledge afterwards |
+| `MV_DEBUG` | 0 | 1 = log every decision to darkscript.log as `[ThiefMovement]` |
 
 ## Non-goals
 

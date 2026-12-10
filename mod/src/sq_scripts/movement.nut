@@ -11,7 +11,7 @@
 //
 // Design and measurements: docs/DESIGN.md in the thief-movement repo.
 
-const MV_DEBUG = 1;
+const MV_DEBUG = 0;
 
 const MV_JUMP_VZ = 9.0;        // leaving the ground faster than this upward = a jump (measured 10.1-12.9)
 const MV_GROUND = 3.4;         // floor within this below the player's centre = on the ground (standing ~3.0)

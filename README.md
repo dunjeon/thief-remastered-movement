@@ -8,8 +8,8 @@ Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIG
 | Part | State |
 |---|---|
 | 1. Bigger player weapon hit spheres (0.15 -> 0.25 ft) | done: `dll/` (winmm.dll) |
-| 2. Forgiving mantle: after a jump, the mod mantles onto a reachable ledge the engine skipped | testing: `mod/` (Squirrel) |
-| 3. Coyote time | planned |
+| 2. Forgiving mantle: after a jump, the mod mantles onto a reachable ledge the engine skipped | done: `mod/` (Squirrel), v0.8 |
+| 3. Coyote time | research |
 | 4. Engine mantle/jump patch | only if needed |
 
 ## Layout
