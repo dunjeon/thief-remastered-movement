@@ -24,6 +24,7 @@ const MV_ROOM_CROUCH = 3.6;    // ft of headroom on the ledge needed at least (c
 const MV_ONTO = 1.1;           // ft past the wall face where the player is put down
 const MV_CONFIRM_MS = 50;      // wait this long after first seeing the ledge for an engine grab (held jump grabs at once)
 const MV_STEP_MS = 90;         // time between the "up" and the "forward" move
+const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player still this long (like the engine's mantle)
 
 class ThiefMovement
 {
@@ -45,6 +46,7 @@ class ThiefMovement
 	m_dirY = 0.0;
 	m_stepT = -1;              // pending forward move: time and destination
 	m_dest = null;
+	m_settleUntil = -1;        // hold the player on the ledge spot until this time
 
 	constructor()
 	{
@@ -189,9 +191,30 @@ class ThiefMovement
 				Object.Teleport(m_player, m_dest, Object.Facing(m_player));
 				Physics.SetVelocity(m_player, vector(0, 0, 0));
 				m_stepT = -1;
-				Log("assist: onto the ledge");
+				m_settleUntil = t + MV_SETTLE_MS;
+				Log("assist: onto the ledge, holding still " + MV_SETTLE_MS + " ms");
 			}
 			return;
+		}
+
+		// Settle: no sideways movement for a moment, so pushing forward doesn't carry you on.
+		if (m_settleUntil >= 0)
+		{
+			if (t >= m_settleUntil)
+			{
+				m_settleUntil = -1;
+				Log("assist: done, control back");
+			}
+			else
+			{
+				local p = Object.Position(m_player);
+				local ddx = p.x - m_dest.x, ddy = p.y - m_dest.y;
+				if (ddx * ddx + ddy * ddy > 0.0004)
+					Object.Teleport(m_player, vector(m_dest.x, m_dest.y, p.z), Object.Facing(m_player));
+				Physics.GetVelocity(m_player, m_vel);
+				Physics.SetVelocity(m_player, vector(0, 0, m_vel.z < 0.0 ? m_vel.z : 0.0));
+				return;
+			}
 		}
 
 		local pos = Object.Position(m_player);

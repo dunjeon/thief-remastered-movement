@@ -320,6 +320,11 @@ reach and jump speed, and patch them in memory at startup.
   teleport straight up to standing height, then 90 ms later onto the ledge, velocity 0.
   `Physics.GetClimbingObject` return value works for climbing (probe v0.2 logged
   `CLIMB START on 183 ladder12`).
+- **v0.4 WORKS (2026-12-10):** tapped gap jump: ledge seen 2.71 ft above the feet while
+  falling (vz -12.2), 50 ms wait, lifted 3.38 ft (the engine's own step is ~3.4), onto
+  the ledge. User: "nailed it".
+- **v0.5:** after landing on the ledge, hold the player still for 250 ms (no sideways
+  movement, like the engine's mantle settle), so a pushed stick doesn't carry them on.
 - Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
   the wall).
 
