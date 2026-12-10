@@ -74,6 +74,7 @@ class ThiefMovement
 	m_catchTries = 0;          // catches tried this airtime
 	m_scanLogT = -1;           // debug: last "catch scan" line
 	m_climbList = null;        // known ladders/ropes: id -> { kind, size (ladder box) or len (rope) }
+	m_lastCount = -1;          // debug: ladders/ropes known at the last "pass done" line
 	m_archIds = null;          // archetype name -> id (cache)
 	m_scanId = 1;              // next object id to look at (the scan runs a few hundred ids per frame)
 
@@ -151,7 +152,7 @@ class ThiefMovement
 			return m_climbable[id];
 		local kind = false, notes = "";
 		// Archetypes: stock ladders inherit "climbable"; ropes/vines carry PhysRope on the archetype.
-		foreach (arch in ["climbable", "PlacedRope", "RopeArrowRope"])
+		foreach (arch in ["PlacedRope", "RopeArrowRope", "climbable"])
 		{
 			try
 			{
@@ -169,8 +170,8 @@ class ThiefMovement
 		{
 			local r = Property.Possessed(id, "PhysRope");
 			notes += " PhysRope=" + (r ? "yes" : "no");
-			if (r && !kind)
-				kind = "rope";
+			if (r)
+				kind = "rope";             // ropes inherit "climbable" too: PhysRope decides
 		}
 		catch (e) { notes += " PhysRope error: " + e.tostring(); }
 		try
@@ -197,8 +198,11 @@ class ThiefMovement
 		{
 			local id = m_scanId;
 			m_scanId = m_scanId >= MV_SCAN_MAX_ID ? 1 : m_scanId + 1;
-			if (m_scanId == 1)
-				Log(format("scan: pass done, %d ladders/ropes known", m_climbList.len()));
+			if (m_scanId == 1 && m_climbList.len() != m_lastCount)
+			{
+				m_lastCount = m_climbList.len();
+				Log(format("scan: pass done, %d ladders/ropes known", m_lastCount));
+			}
 			local exists = false;
 			try { exists = Object.Exists(id); } catch (e) {}
 			if (!exists)
@@ -246,9 +250,9 @@ class ThiefMovement
 
 	// While falling: nearest ladder/rope within reach, measured from the player's centre to its
 	// surface (ladder box) or line (rope). Returns { d, dx, dy, id, kind } or null.
-	function FindClimbable(pos)
+	function FindClimbable(pos, dbg = false)
 	{
-		local best = null;
+		local best = null, near = null;
 		foreach (id, info in m_climbList)
 		{
 			local o = null, hd = 0.0;
@@ -263,6 +267,13 @@ class ThiefMovement
 				local c = cos(hd), sn = sin(hd);
 				local lx = rx * c + ry * sn, ly = -rx * sn + ry * c;
 				local hx = info.size.x / 2.0, hy = info.size.y / 2.0, hz = info.size.z / 2.0;
+				if (dbg)
+				{
+					local hd2 = sqrt(rx * rx + ry * ry);
+					if (near == null || hd2 < near.d)
+						near = { d = hd2, s = format("ladder %d: %.2f ft away (centre), local x %.2f y %.2f (half %.2f %.2f), height %.2f vs half %.2f, heading %.0f",
+							id, hd2, lx, ly, hx, hy, rz, hz, hd * 180.0 / PI) };
+				}
 				if (rz < -hz - 1.0 || rz > hz + 1.0)
 					continue;
 				local qx = lx < -hx ? -hx : (lx > hx ? hx : lx);
@@ -272,6 +283,12 @@ class ThiefMovement
 			}
 			else
 			{
+				if (dbg)
+				{
+					local hd2 = sqrt(rx * rx + ry * ry);
+					if (near == null || hd2 < near.d)
+						near = { d = hd2, s = format("rope %d: %.2f ft away, %.2f below its top (length %.1f)", id, hd2, -rz, info.len) };
+				}
 				if (rz > 1.0 || rz < -info.len - 1.0)
 					continue;
 				cx = o.x;
@@ -283,6 +300,8 @@ class ThiefMovement
 				continue;
 			best = { d = d, dx = ex / d, dy = ey / d, id = id, kind = info.kind };
 		}
+		if (dbg)
+			Log("catch scan: nearest " + (near == null ? "none" : near.s) + (best == null ? ", nothing in reach" : format(", in reach: %s %d at %.2f", best.kind, best.id, best.d)));
 		return best;
 	}
 
@@ -504,12 +523,13 @@ class ThiefMovement
 		// Falling next to a ladder or rope: ease against it (not during a ledge assist / sighting).
 		if (vz < MV_CATCH_FALL_VZ && t >= m_noCatchUntil && m_seen == null && m_catchTries < 3)
 		{
-			if (m_scanLogT < 0 || t - m_scanLogT > 500)
+			local dbg = MV_DEBUG && (m_scanLogT < 0 || t - m_scanLogT > 250);
+			if (dbg)
 			{
 				m_scanLogT = t;
 				Log(format("catch scan: falling vz %.2f", vz));
 			}
-			local c = FindClimbable(pos);
+			local c = FindClimbable(pos, dbg);
 			if (c != null)
 			{
 				++m_catchTries;
