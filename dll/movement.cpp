@@ -290,14 +290,31 @@ static void frameTick() {
     bool ground = !mantle && (g32(JUMP_FLAGS.terrain) || g32(JUMP_FLAGS.object) || g32(JUMP_FLAGS.climb));
     double t = nowMs();
     bool climb = g32(JUMP_FLAGS.climb) != 0;
+    // Debug: one summary line per airtime and who started each climb.
+    static bool sAir = false, sWasClimb = false, sOurGrab = false;
+    static int sTries = 0, sObjFrames = 0;
+    static double sAirT = 0;
+    if (gJumpLog) {
+        bool air = !climb && !mantle && !g32(JUMP_FLAGS.terrain);
+        if (air && !sAir) { sAirT = t; sTries = sObjFrames = 0; }
+        if (!air && sAir && t - sAirT > 150)
+            logLine("airtime %.0f ms: grab tried %d frames, object contact %d frames, ended by %s", t - sAirT, sTries, sObjFrames,
+                    climb ? "climbing" : mantle ? "mantle" : "ground");
+        if (air && g32(JUMP_FLAGS.object)) ++sObjFrames;
+        sAir = air;
+        if (climb && !sWasClimb) logLine("climb started by %s", sOurGrab ? "our falling grab" : "the engine (jump press / first touch / ladder top)");
+        if (!climb && sWasClimb) logLine("climb ended");
+        sWasClimb = climb; sOurGrab = false;
+    }
     if (climb) gLastClimbT = t;
     else if (gGrabFalling && !mantle && !g32(JUMP_FLAGS.terrain) && !g32(JUMP_FLAGS.object)
              && t - gLastClimbT > REGRAB_MS) {
         ((TryGrabFn)(gBase + RVA_TRYGRAB_FN))(g32(RVA_PLAYER_ID));
+        ++sTries;
         ((FlagsFn)(gBase + RVA_FLAGS_FN))();
         if (g32(JUMP_FLAGS.climb)) {
             gLastClimbT = t;
-            if (gJumpLog) logLine("grab while falling: caught a ladder/rope (%.0f ms after the ground)", t - gLastGroundT);
+            if (gJumpLog) { logLine("grab while falling: caught a ladder/rope (%.0f ms after the ground)", t - gLastGroundT); sOurGrab = true; }
             ground = true;
         }
     }
