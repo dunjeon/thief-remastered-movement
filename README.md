@@ -31,7 +31,26 @@ Current: movement.kpf v0.15, winmm.dll v0.11, debug off. Not released yet.
 If the game isn't found, drag the game folder onto `INSTALL.bat`, or run
 `./install_linux.sh "/path/to/game"`. Start the game once before installing if you never have.
 To remove it: `UNINSTALL.bat` / `./uninstall_linux.sh`. To update: run the new version's installer.
-Manual steps are in the zip's `INSTALL.txt`.
+
+### Install by hand (without the installer)
+1. Quit the game. Copy `mods/movement.kpf` from the zip into the game's `mods` folder, e.g.
+   `C:\Program Files (x86)\Steam\steamapps\common\Thief The Dark Project Remastered\mods\`
+2. Copy `game/winmm.dll` and `game/ThiefMovement.ini` from the zip into the game folder itself (next to
+   `Thief1Remastered.exe`).
+3. Open `cam_mod.ini` in a text editor:
+   - Windows: `%USERPROFILE%\Saved Games\Nightdive Studios\Thief Remastered\cam_mod.ini`
+     (paste that into the File Explorer address bar)
+   - Linux / Steam Deck: `steamapps/compatdata/4200960/pfx/drive_c/users/steamuser/Saved Games/Nightdive Studios/Thief Remastered/cam_mod.ini`
+
+   If it isn't there yet, start the game once and quit. Add `+kpf:/mods/movement` to the end of the line
+   starting with `mod_path`, e.g. `mod_path kpf:/mods/t1fixed+kpf:/mods/movement`
+   (or tick it under Extras > Mods > Installed Mods instead).
+4. Linux / Steam Deck only: in Steam, right-click the game > Properties > Launch Options and enter
+   `WINEDLLOVERRIDES="winmm=n,b" %command%` (without it, Proton uses its own winmm.dll and the
+   DLL features stay off).
+
+To remove by hand: delete those three files and take `+kpf:/mods/movement` off `mod_path`
+(and the launch option on Linux).
 
 ## Settings
 `ThiefMovement.ini` in the game folder (edit with the game closed). Installing or updating puts the
