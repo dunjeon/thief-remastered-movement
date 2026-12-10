@@ -5,7 +5,7 @@
 // commands do nothing from a script), so this mantles for the player instead:
 //   - only during a real jump (the player left the ground at jump speed), never a walk-off or fall
 //   - moving into a wall, with a ledge top within reach above the feet and room to stand/crouch on it
-//   - not on a ladder or rope, and only if the engine hasn't grabbed the ledge itself
+//   - not while on a ladder or rope (a jump OFF one counts), and only if the engine hasn't grabbed the ledge
 // Then the player is lifted onto the ledge in two quick moves (up, then forward). The engine's own
 // mantle also moves the player ~3.4 ft in one frame, so this looks the same.
 //
@@ -23,6 +23,7 @@ const MV_LEDGE_MAX = 5.0;      // ft above the feet: highest ledge we lift onto 
 const MV_ROOM_CROUCH = 3.6;    // ft of headroom on the ledge needed at least (crouch height)
 const MV_ONTO = 1.1;           // ft past the wall face where the player is put down
 const MV_CONFIRM_MS = 50;      // wait this long after first seeing the ledge for an engine grab (held jump grabs at once)
+const MV_CONFIRM_LADDER_MS = 200; // jumps off a ladder/rope: the engine's own climb-off mantle comes ~0.1-0.15 s later
 const MV_LIFT_MS = 200;        // the smooth lift up (fast at first, easing off at the top)
 const MV_ONTO_MS = 120;        // the smooth move forward onto the ledge
 const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player still this long (like the engine's mantle)
@@ -38,6 +39,9 @@ class ThiefMovement
 	m_climbApi = true;
 	m_lastGroundT = -100000;
 	m_wasGround = true;
+	m_wasClimb = false;        // on a ladder/rope last frame
+	m_lastClimbT = -100000;
+	m_confirmMs = 50;          // MV_CONFIRM_MS or MV_CONFIRM_LADDER_MS for this airtime
 	m_jumped = false;          // this airtime started with a jump
 	m_done = false;            // already assisted (or the engine grabbed) this airtime
 	m_seenT = -1;              // when the current ledge was first seen (for MV_CONFIRM_MS)
@@ -250,16 +254,33 @@ class ThiefMovement
 		{
 			m_lastGroundT = t;
 			m_wasGround = true;
+			m_wasClimb = false;
 			m_jumped = false;
 			m_done = false;
 			m_seenT = -1;
 			m_seen = null;
 			return;
 		}
-		if (m_wasGround)
+		// On a ladder or rope: no assist while climbing; a jump off it counts like a jump off the ground.
+		if (Climbing())
 		{
+			m_lastClimbT = t;
+			m_wasClimb = true;
 			m_wasGround = false;
-			m_jumped = vz >= MV_JUMP_VZ && t - m_lastGroundT <= MV_GROUND_GRACE;
+			m_jumped = false;
+			m_done = false;
+			m_seenT = -1;
+			m_seen = null;
+			return;
+		}
+		if (m_wasGround || m_wasClimb)
+		{
+			local fromClimb = m_wasClimb;
+			m_wasGround = false;
+			m_wasClimb = false;
+			local since = t - (fromClimb ? m_lastClimbT : m_lastGroundT);
+			m_jumped = vz >= MV_JUMP_VZ && since <= MV_GROUND_GRACE;
+			m_confirmMs = fromClimb ? MV_CONFIRM_LADDER_MS : MV_CONFIRM_MS;
 			if (hs <= 2.0)
 			{
 				// Standing jump: no movement direction yet, use where the player faces.
@@ -272,7 +293,7 @@ class ThiefMovement
 				catch (e) {}
 			}
 			if (m_jumped)
-				Log(format("jump (vz %.2f, hs %.2f): watching for a ledge", vz, hs));
+				Log(format("jump%s (vz %.2f, hs %.2f): watching for a ledge", fromClimb ? " off a ladder/rope" : "", vz, hs));
 		}
 		if (!m_jumped || m_done)
 			return;
@@ -282,13 +303,6 @@ class ThiefMovement
 			Log("engine grabbed the ledge itself");
 			return;
 		}
-		if (Climbing())
-		{
-			m_done = true;
-			Log("on a ladder/rope: no assist this jump");
-			return;
-		}
-
 		local feetZ = pos.z - MV_FEET;
 		local found = FindLedge(pos, feetZ, m_dirX, m_dirY);
 		if (m_seen == null)
@@ -298,10 +312,10 @@ class ThiefMovement
 			m_seen = found;
 			m_seenT = t;
 			Log(format("ledge %.2f ft above the feet, wall %.2f, room %s, vz %.2f: waiting %d ms for the engine",
-				found.h, found.wall, found.room == null ? "6+" : format("%.2f", found.room), vz, MV_CONFIRM_MS));
+				found.h, found.wall, found.room == null ? "6+" : format("%.2f", found.room), vz, m_confirmMs));
 			return;
 		}
-		if (t - m_seenT < MV_CONFIRM_MS)
+		if (t - m_seenT < m_confirmMs)
 			return;
 		if (found == null)
 		{

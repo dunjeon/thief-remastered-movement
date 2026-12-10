@@ -330,6 +330,13 @@ reach and jump speed, and patch them in memory at startup.
 - **v0.6:** smooth mantle: lift over 200 ms (ease-out), onto the ledge over 120 ms
   (smoothstep), one small teleport per frame, then the 250 ms settle. Total about 0.57 s
   (the engine's own mantle measured about 0.55 s).
+- **v0.6 works** ("worked great"). Ladder test: the user climbed down ~7 ft, then
+  jumped OFF the ladder (vz 12.9) at a ledge ~4.9 ft above the feet; no assist (v0.6
+  only counted jumps from the ground and switched off for any airtime that touched a
+  ladder). Fell ~15 ft.
+- **v0.7:** a jump off a ladder/rope counts as a jump; no assist only WHILE climbing.
+  Jumps off a ladder wait 200 ms for the engine (its top-of-ladder climb-off mantle
+  comes ~0.1-0.15 s after the push).
 - Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
   the wall).
 
