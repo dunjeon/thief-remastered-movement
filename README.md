@@ -11,7 +11,7 @@ Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIG
 | Ladder catch: falling past a ladder grabs it | `mod/` (movement.kpf) | done |
 | Bigger player sword/blackjack hit spheres (0.15 -> 0.25 ft) | `dll/` (winmm.dll) | done |
 | Coyote time (150 ms) + jump buffer (100 ms) | `dll/` (winmm.dll) | done |
-| Higher jump (x1.25 height) | `dll/` (winmm.dll) | in test |
+| Higher jump (x1.25 height) | `dll/` (winmm.dll) | done |
 | Air control: steer with the stick/keys in mid-air | `dll/` (winmm.dll) | done |
 | Rope catch: falling past a rope grabs it; let go, drop 6 ft, it catches you again | `dll/` (winmm.dll) | done |
 

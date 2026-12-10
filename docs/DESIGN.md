@@ -50,7 +50,7 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
   constant (14.0, other code may use it: not written). Both displacements are re-pointed at our own float in
   an int3 gap. The jump function has no other callers, so only player jumps change (incl. jumping off
   ladders/ropes, and the DLL's coyote/buffer jumps).
-- Not yet tested in game: fall damage / landing noise from the higher jump, effect on mantle feel.
+- User: height feels ok (x1.25). Not checked: fall damage / landing noise from the higher jump.
 
 ### 4c. Air control (DLL, v0.14)
 - Probe v0.13 (standing jumps, stick forward mid-air): the engine keeps setting the control velocity in the air
@@ -107,6 +107,7 @@ always written. Script debug: `MV_DEBUG` in `movement.nut` (0 in anything releas
 | Hit spheres | user: "felt ok"; value confirmed after 20 s |
 | Coyote / buffer | coyote fired in 4 sessions; buffer confirmed once (66 ms); `jumpblock` binding never seen in a log |
 | Rope catch | one rope, one mission: 5/5, 0/1 (2 ft above the floor), 3/3 let-go re-catches; user: "seems better". Stuck rescue and rope push (v0.11) not yet tested |
+| Higher jump | log: strength 14.00 -> 15.65 applied every session since v0.12, take-off vz 14.5 (was ~12.4); user: "height feels ok" at x1.25. Fall damage / landing noise not checked |
 | Air control | log: forward 11 ft/s, back 5.5, sidestep 7.7 reached mid-air, running jumps keep speed; works from the first jump (v0.14 final); user: "feels pretty good" at Accel 25. Swimming/ladder interaction not tested |
 | DLL on Windows | never run |
 
