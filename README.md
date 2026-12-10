@@ -13,7 +13,7 @@ Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIG
 | Coyote time (150 ms) + jump buffer (100 ms) | `dll/` (winmm.dll) | done |
 | Rope catch: falling past a rope grabs it; let go, drop 6 ft, it catches you again | `dll/` (winmm.dll) | done |
 
-Current: movement.kpf v0.14, winmm.dll v0.9, debug off. Not released.
+Current: movement.kpf v0.14, winmm.dll v0.10, debug off. Not released.
 
 ## Layout
 
@@ -21,6 +21,8 @@ Current: movement.kpf v0.14, winmm.dll v0.9, debug off. Not released.
   engine code by byte patterns (`dll/sigs.h`, made by `tools/mksig.py`); anything not recognised
   after a game update is switched off and logged. `./build.sh install`
   (needs llvm-mingw). Settings: `ThiefMovement.ini`, log: `ThiefMovement.log` (game folder).
+  `dll/ThiefMovement.ini` is the one source of settings: it is built into the DLL as the defaults
+  (a key missing from the game folder's ini takes this value) and install always copies it over.
   Proton/Wine: `WINEDLLOVERRIDES="winmm=n,b" %command%` or a per-app DllOverride.
 - `mod/` - the Squirrel part (movement.kpf). `./build.sh install`.
 - `probes/` - debug-only Squirrel mods that log to `darkscript.log` (not for release).

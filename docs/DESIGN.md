@@ -2,7 +2,7 @@
 
 Status (2026-12-10): all parts done, debug off, not released.
 - Script mod (movement.kpf v0.14): forgiving mantle; ladder catch while falling.
-- DLL (winmm.dll v0.9): bigger weapon hit spheres; coyote time + jump buffer; rope catch while falling.
+- DLL (winmm.dll v0.10; settings: the shipped ThiefMovement.ini is built in as the only defaults and install overwrites the game copy): bigger weapon hit spheres; coyote time + jump buffer; rope catch while falling.
   No fixed addresses: finds the engine code by byte patterns (see "No fixed addresses").
 
 ## Changed game values
