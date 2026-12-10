@@ -13,7 +13,7 @@ Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIG
 | Coyote time (150 ms) + jump buffer (100 ms) | `dll/` (winmm.dll) | done |
 | Rope catch: falling past a rope grabs it; let go, drop 6 ft, it catches you again | `dll/` (winmm.dll) | done |
 
-Current: movement.kpf v0.14, winmm.dll v0.10, debug off. Not released.
+Current: movement.kpf v0.15, winmm.dll v0.11, debug off. Not released.
 
 ## Layout
 

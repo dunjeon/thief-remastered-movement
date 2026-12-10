@@ -31,15 +31,14 @@ const MV_CONFIRM_LADDER_MS = 200; // jumps off a ladder/rope: the engine's own c
 const MV_LIFT_MS = 200;        // the smooth lift up (fast at first, easing off at the top)
 const MV_ONTO_MS = 120;        // the smooth move forward onto the ledge
 const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player still this long (like the engine's mantle)
-const MV_CATCH_REACH = 2.5;    // ft from the centre: a ladder/rope this close while falling gets caught (touching ~1.2-1.3)
-const MV_CATCH_STAND = 1.3;    // ft from the centre to the ladder face / rope after the ease (just short of touching)
-const MV_CATCH_STAND_ROPE = 0.9; // ropes are thin: stand closer
-const MV_CATCH_PUSH = 4.0;     // ft/s sideways into the ladder/rope after the ease, so the physics registers a real touch
+const MV_CATCH_REACH = 2.5;    // ft from the centre: a ladder this close while falling gets caught (touching ~1.2-1.3)
+const MV_CATCH_STAND = 1.3;    // ft from the centre to the ladder face after the ease (just short of touching)
+const MV_CATCH_PUSH = 4.0;     // ft/s sideways into the ladder after the ease, so the physics registers a real touch
 const MV_CATCH_FALL_VZ = -2.0; // only while falling faster than this
 const MV_CATCH_JUMPOFF_MS = 500; // no catch this long after jumping off a ladder/rope
 const MV_CATCH_DROP_MS = 300;  // ... or after letting go of one (a short drop still lands; a long fall catches again)
-const MV_CATCH_MS = 120;       // the ease against the ladder/rope
-const MV_SCAN_PER_FRAME = 200; // object ids looked at per frame (finds ladders/ropes; rays don't hit ladders)
+const MV_CATCH_MS = 120;       // the ease against the ladder
+const MV_SCAN_PER_FRAME = 200; // object ids looked at per frame (finds ladders; rays don't hit ladders)
 const MV_SCAN_MAX_ID = 12000;  // highest object id scanned
 
 class ThiefMovement
@@ -75,15 +74,13 @@ class ThiefMovement
 	m_catchFace = null;
 	m_catchDir = null;
 	m_climbId = 0;             // what Climbing() last found the player on
-	m_climbStartT = -1;        // debug: when the current climb started (rope position logging)
-	m_climbLogged = 0;         // debug: rope position lines written for this climb
 	m_catchId = 0;             // what we're catching
 	m_catchKind = "";
-	m_catchObjAt = null;       // its position when the catch started (debug: do ropes move?)         // horizontal unit vector from the player into the ladder/rope
+	m_catchObjAt = null;       // its position when the catch started (debug: did it move?)
 	m_catchTries = 0;          // catches tried this airtime
 	m_scanLogT = -1;           // debug: last "catch scan" line
-	m_climbList = null;        // known ladders/ropes: id -> { kind, size (ladder box) or len (rope) }
-	m_lastCount = -1;          // debug: ladders/ropes known at the last "pass done" line
+	m_climbList = null;        // known ladders: id -> { kind, size (box) }
+	m_lastCount = -1;          // debug: ladders known at the last "pass done" line
 	m_archIds = null;          // archetype name -> id (cache)
 	m_scanId = 1;              // next object id to look at (the scan runs a few hundred ids per frame)
 
@@ -201,7 +198,7 @@ class ThiefMovement
 		return kind;
 	}
 
-	// Background scan: a few hundred object ids per frame, forever (new rope arrows get found too).
+	// Background scan: a few hundred object ids per frame, forever. Highest id in any installed mission: 4815.
 	function ScanStep()
 	{
 		for (local n = 0; n < MV_SCAN_PER_FRAME; ++n)
@@ -211,7 +208,7 @@ class ThiefMovement
 			if (m_scanId == 1 && m_climbList.len() != m_lastCount)
 			{
 				m_lastCount = m_climbList.len();
-				Log(format("scan: pass done, %d ladders/ropes known", m_lastCount));
+				Log(format("scan: pass done, %d ladders known", m_lastCount));
 			}
 			local exists = false;
 			try { exists = Object.Exists(id); } catch (e) {}
@@ -226,40 +223,27 @@ class ThiefMovement
 			if (id in m_climbList)
 				continue;
 			local kind = ClimbKind(id);
-			if (!kind)
+			if (kind != "ladder")      // ropes are recognised (so they aren't taken for ladders) but caught by the DLL
 				continue;
-			local info = { kind = kind, size = null, len = null };
-			if (kind == "ladder")
+			local info = { kind = kind, size = null };
+			try
 			{
-				try
-				{
-					local v = Property.Get(id, "PhysDims", "Size");
-					info.size = vector(v.x.tofloat(), v.y.tofloat(), v.z.tofloat());
-				}
-				catch (e) { info.size = null; }
-				if (info.size == null || info.size.x <= 0.0 || info.size.y <= 0.0 || info.size.z <= 0.0)
-				{
-					Log(format("scan: ladder %d has no usable PhysDims Size, using 0.5 x 1.5 x 12", id));
-					info.size = vector(0.5, 1.5, 12.0);
-				}
+				local v = Property.Get(id, "PhysDims", "Size");
+				info.size = vector(v.x.tofloat(), v.y.tofloat(), v.z.tofloat());
 			}
-			else
+			catch (e) { info.size = null; }
+			if (info.size == null || info.size.x <= 0.0 || info.size.y <= 0.0 || info.size.z <= 0.0)
 			{
-				try { info.len = Property.Get(id, "PhysRope", "Desired Length").tofloat(); } catch (e) { info.len = null; }
-				if (info.len == null || info.len <= 0.0)
-				{
-					Log(format("scan: rope %d has no usable PhysRope Desired Length, using 20", id));
-					info.len = 20.0;
-				}
+				Log(format("scan: ladder %d has no usable PhysDims Size, using 0.5 x 1.5 x 12", id));
+				info.size = vector(0.5, 1.5, 12.0);
 			}
 			m_climbList[id] <- info;
-			Log(format("scan: %s %d, %s", kind, id, kind == "ladder"
-				? format("box %.2f x %.2f x %.2f", info.size.x, info.size.y, info.size.z) : format("length %.1f", info.len)));
+			Log(format("scan: ladder %d, box %.2f x %.2f x %.2f", id, info.size.x, info.size.y, info.size.z));
 		}
 	}
 
-	// While falling: nearest ladder/rope within reach, measured from the player's centre to its
-	// surface (ladder box) or line (rope). Returns { d, dx, dy, id, kind } or null.
+	// While falling: nearest ladder within reach, measured from the player's centre to its box.
+	// Returns { d, dx, dy, id, kind } or null.
 	function FindClimbable(pos, dbg = false)
 	{
 		local best = null, near = null;
@@ -267,8 +251,7 @@ class ThiefMovement
 		{
 			local o = null, hd = 0.0;
 			try { o = Object.Position(id); hd = Object.Facing(id).z * PI / 180.0; } catch (e) { o = null; }
-			// Ropes are caught by the DLL (winmm.dll), not here.
-			if (o == null || info.kind == "rope")
+			if (o == null)
 				continue;
 			local rx = pos.x - o.x, ry = pos.y - o.y, rz = pos.z - o.z;
 			local cx, cy, d, tgt = null, fdx = 1.0, fdy = 0.0;
@@ -300,35 +283,6 @@ class ThiefMovement
 				tgt = vector(o.x + tlx * c - ty * sn, o.y + tlx * sn + ty * c, pos.z);
 				fdx = -sg * c;
 				fdy = -sg * sn;
-			}
-			else
-			{
-				if (dbg)
-				{
-					local hd2 = sqrt(rx * rx + ry * ry);
-					if (near == null || hd2 < near.d)
-						near = { d = hd2, s = format("rope %d: %.2f ft away, %.2f below its top (length %.1f)", id, hd2, -rz, info.len) };
-				}
-				if (rz > 1.0 || rz < -info.len - 1.0)
-					continue;
-				cx = o.x;
-				cy = o.y;
-				local rd = sqrt(rx * rx + ry * ry);
-				if (rd > 0.4)
-				{
-					fdx = -rx / rd;
-					fdy = -ry / rd;
-				}
-				else
-				{
-					// Almost on the rope's line: the direction to it means nothing; come at it from
-					// where the player faces.
-					local ph = 0.0;
-					try { ph = Camera.GetFacing().z * PI / 180.0; } catch (e) {}
-					fdx = cos(ph);
-					fdy = sin(ph);
-				}
-				tgt = vector(o.x - fdx * MV_CATCH_STAND_ROPE, o.y - fdy * MV_CATCH_STAND_ROPE, pos.z);
 			}
 			local ex = cx - pos.x, ey = cy - pos.y;
 			d = sqrt(ex * ex + ey * ey);
@@ -451,7 +405,7 @@ class ThiefMovement
 			return;
 		}
 
-		// Ladder/rope catch ease in progress: a few frames sliding against it, turned to face it.
+		// Ladder catch ease in progress: a few frames sliding against it, turned to face it.
 		if (m_catchT >= 0)
 		{
 			if (Climbing())
@@ -484,19 +438,7 @@ class ThiefMovement
 				Object.Teleport(m_player, vector(m_catchFrom.x + (m_catchTo.x - m_catchFrom.x) * k,
 					m_catchFrom.y + (m_catchTo.y - m_catchFrom.y) * k, p.z), m_catchFace);
 			}
-			// Then move into it (keeping the fall speed) so the physics makes a real contact. A rope
-			// is followed: push toward where its line is now.
-			if (m_catchKind == "rope" && e >= MV_CATCH_MS)
-			{
-				try
-				{
-					local ro = Object.Position(m_catchId), pp = Object.Position(m_player);
-					local qx = ro.x - pp.x, qy = ro.y - pp.y, qd = sqrt(qx * qx + qy * qy);
-					if (qd > 0.3)
-						m_catchDir = vector(qx / qd, qy / qd, 0);
-				}
-				catch (e2) {}
-			}
+			// Then move into it (keeping the fall speed) so the physics makes a real contact.
 			Physics.GetVelocity(m_player, m_vel);
 			Physics.SetVelocity(m_player, vector(m_catchDir.x * MV_CATCH_PUSH, m_catchDir.y * MV_CATCH_PUSH, m_vel.z));
 			return;
@@ -549,26 +491,6 @@ class ThiefMovement
 		// On a ladder or rope: no assist while climbing; a jump off it counts like a jump off the ground.
 		if (Climbing())
 		{
-			if (!m_wasClimb)
-			{
-				m_climbStartT = t;
-				m_climbLogged = 0;
-			}
-			// Debug: where the player really is relative to a rope's object position (its anchor?),
-			// at the grab and 0.3 s / 1 s later, so the rope catch can aim where ropes really hang.
-			if (MV_DEBUG && m_climbLogged < 3 && t - m_climbStartT >= [0, 300, 1000][m_climbLogged])
-			{
-				++m_climbLogged;
-				local kind = m_climbId in m_climbList ? m_climbList[m_climbId].kind : "unknown";
-				try
-				{
-					local o = Object.Position(m_climbId);
-					local dx = pos.x - o.x, dy = pos.y - o.y;
-					Log(format("on %s %d (+%d ms): player is %.2f ft sideways from its position (dx %.2f dy %.2f), %.2f ft below it; vz %.2f",
-						kind, m_climbId, t - m_climbStartT, sqrt(dx * dx + dy * dy), dx, dy, o.z - pos.z, vz));
-				}
-				catch (e) {}
-			}
 			m_catchTries = 0;
 			m_lastClimbT = t;
 			m_wasClimb = true;
@@ -603,7 +525,7 @@ class ThiefMovement
 			if (fromClimb)
 				m_noCatchUntil = t + (m_jumped ? MV_CATCH_JUMPOFF_MS : MV_CATCH_DROP_MS);
 		}
-		// Falling next to a ladder or rope: ease against it (not during a ledge assist / sighting).
+		// Falling next to a ladder: ease against it (not during a ledge assist / sighting).
 		if (vz < MV_CATCH_FALL_VZ && t >= m_noCatchUntil && m_seen == null && m_catchTries < 4)
 		{
 			local dbg = MV_DEBUG && (m_scanLogT < 0 || t - m_scanLogT > 250);
