@@ -33,6 +33,7 @@ const MV_ONTO_MS = 120;        // the smooth move forward onto the ledge
 const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player still this long (like the engine's mantle)
 const MV_CATCH_REACH = 2.5;    // ft from the centre: a ladder/rope this close while falling gets caught (touching ~1.2-1.3)
 const MV_CATCH_STAND = 1.3;    // ft from the centre to the ladder face / rope after the ease (just short of touching)
+const MV_CATCH_STAND_ROPE = 0.9; // ropes are thin: stand closer
 const MV_CATCH_PUSH = 4.0;     // ft/s sideways into the ladder/rope after the ease, so the physics registers a real touch
 const MV_CATCH_FALL_VZ = -2.0; // only while falling faster than this
 const MV_CATCH_JUMPOFF_MS = 500; // no catch this long after jumping off a ladder/rope
@@ -72,7 +73,10 @@ class ThiefMovement
 	m_catchFrom = null;
 	m_catchTo = null;
 	m_catchFace = null;
-	m_catchDir = null;         // horizontal unit vector from the player into the ladder/rope
+	m_catchDir = null;
+	m_catchId = 0;             // what we're catching
+	m_catchKind = "";
+	m_catchObjAt = null;       // its position when the catch started (debug: do ropes move?)         // horizontal unit vector from the player into the ladder/rope
 	m_catchTries = 0;          // catches tried this airtime
 	m_scanLogT = -1;           // debug: last "catch scan" line
 	m_climbList = null;        // known ladders/ropes: id -> { kind, size (ladder box) or len (rope) }
@@ -305,12 +309,21 @@ class ThiefMovement
 				cx = o.x;
 				cy = o.y;
 				local rd = sqrt(rx * rx + ry * ry);
-				if (rd > 0.01)
+				if (rd > 0.4)
 				{
 					fdx = -rx / rd;
 					fdy = -ry / rd;
 				}
-				tgt = vector(o.x - fdx * MV_CATCH_STAND, o.y - fdy * MV_CATCH_STAND, pos.z);
+				else
+				{
+					// Almost on the rope's line: the direction to it means nothing; come at it from
+					// where the player faces.
+					local ph = 0.0;
+					try { ph = Camera.GetFacing().z * PI / 180.0; } catch (e) {}
+					fdx = cos(ph);
+					fdy = sin(ph);
+				}
+				tgt = vector(o.x - fdx * MV_CATCH_STAND_ROPE, o.y - fdy * MV_CATCH_STAND_ROPE, pos.z);
 			}
 			local ex = cx - pos.x, ey = cy - pos.y;
 			d = sqrt(ex * ex + ey * ey);
@@ -446,7 +459,16 @@ class ThiefMovement
 			if (e >= MV_CATCH_MS + 250)
 			{
 				m_catchT = -1;
-				Log("catch: no grab after the ease and push (no DLL, or no contact with a climbable side)");
+				local moved = "";
+				try
+				{
+					local ro = Object.Position(m_catchId);
+					if (m_catchObjAt != null)
+						moved = format(", %s moved %.2f ft during the catch", m_catchKind,
+							sqrt((ro.x - m_catchObjAt.x) * (ro.x - m_catchObjAt.x) + (ro.y - m_catchObjAt.y) * (ro.y - m_catchObjAt.y)));
+				}
+				catch (e3) {}
+				Log("catch: no grab after the ease and push (no contact with a climbable side?)" + moved);
 				return;
 			}
 			if (e < MV_CATCH_MS)
@@ -457,7 +479,19 @@ class ThiefMovement
 				Object.Teleport(m_player, vector(m_catchFrom.x + (m_catchTo.x - m_catchFrom.x) * k,
 					m_catchFrom.y + (m_catchTo.y - m_catchFrom.y) * k, p.z), m_catchFace);
 			}
-			// Then move into it (keeping the fall speed) so the physics makes a real contact.
+			// Then move into it (keeping the fall speed) so the physics makes a real contact. A rope
+			// is followed: push toward where its line is now.
+			if (m_catchKind == "rope" && e >= MV_CATCH_MS)
+			{
+				try
+				{
+					local ro = Object.Position(m_catchId), pp = Object.Position(m_player);
+					local qx = ro.x - pp.x, qy = ro.y - pp.y, qd = sqrt(qx * qx + qy * qy);
+					if (qd > 0.3)
+						m_catchDir = vector(qx / qd, qy / qd, 0);
+				}
+				catch (e2) {}
+			}
 			Physics.GetVelocity(m_player, m_vel);
 			Physics.SetVelocity(m_player, vector(m_catchDir.x * MV_CATCH_PUSH, m_catchDir.y * MV_CATCH_PUSH, m_vel.z));
 			return;
@@ -545,7 +579,7 @@ class ThiefMovement
 				m_noCatchUntil = t + (m_jumped ? MV_CATCH_JUMPOFF_MS : MV_CATCH_DROP_MS);
 		}
 		// Falling next to a ladder or rope: ease against it (not during a ledge assist / sighting).
-		if (vz < MV_CATCH_FALL_VZ && t >= m_noCatchUntil && m_seen == null && m_catchTries < 3)
+		if (vz < MV_CATCH_FALL_VZ && t >= m_noCatchUntil && m_seen == null && m_catchTries < 4)
 		{
 			local dbg = MV_DEBUG && (m_scanLogT < 0 || t - m_scanLogT > 250);
 			if (dbg)
@@ -559,6 +593,9 @@ class ThiefMovement
 				++m_catchTries;
 				m_catchFrom = vector(pos.x, pos.y, pos.z);
 				m_catchTo = c.tgt;
+				m_catchId = c.id;
+				m_catchKind = c.kind;
+				try { m_catchObjAt = Object.Position(c.id); } catch (e) { m_catchObjAt = null; }
 				m_catchDir = vector(c.fdx, c.fdy, 0);
 				local f = Object.Facing(m_player);
 				m_catchFace = vector(f.x, f.y, atan2(c.fdy, c.fdx) * 180.0 / PI);
