@@ -1,0 +1,17 @@
+DML1
+
+// Thief Movement: registers the per-frame movement helper when the player's scripts start.
+// Script: sq_scripts/movement.nut
+
+#script "Squirrel"
+
+CreateArch "MetaProperty" "ThiefMovementPlayerScript"
+{
+   +ObjProp "Scripts"
+   {
+      "Script 0" "ThiefMovementPlayer"
+      "Don't Inherit" FALSE
+   }
+}
+
++MetaProp "Avatar" "ThiefMovementPlayerScript"
