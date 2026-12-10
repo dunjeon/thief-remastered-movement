@@ -360,6 +360,46 @@ reach and jump speed, and patch them in memory at startup.
 - Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
   the wall).
 
+### Coyote time research: the engine's jump (2026-12-10, exe 1.1.7314)
+
+- Input variables ("ibvars": `jump`, `crouch`, `leanforward`, ...) are records of 0x98 bytes in
+  `.data`: `char name[32]`, value string at +0x20 (`"0"`), **callback pointer at +0x68**.
+  `jump` record at 0x140F6F0C8, callback pointer at **0x140F6F130** → **0x140497870**.
+  The table is writable `.data`, so the DLL can swap in its own callback and call the original.
+- Jump callback 0x140497870 (args: rcx ?, rdx = value string):
+  - returns at once if `[0x14F722930] != 0` (some "input off" flag);
+  - value != 0 and player state `[[0x14F71EB80]+0x24] == 7` → ignored;
+  - calls **0x140496320**, which recomputes four globals from the player's physics:
+    `0x1419C4ED8` = terrain contact (0x1405170A0(player)),
+    `0x1419C4F68` = object contact (0x140517910(player)),
+    `0x1419C4FF8` = climbing (ladder/rope state != 0),
+    `0x1419C5088` = mantling (state & 0xF in 1..4);
+  - **press (value 1.0):** sets **jump-held byte `[[0x14F71EB80]+0x4B] = 1`**; if
+    (terrain || object || climbing) and not mantling → **jump: 0x140519AD0(any, xmm1 = 14.0f)**
+    (the function finds the player itself via `[0x14F71EB78]` = player object id);
+    otherwise the press does nothing (this is the coyote moment).
+  - **release:** held byte = 0; if mantling → 0x1404DED80(player, 1).
+  - Player object id: `[0x14F71EB78]`. Player state struct: `[0x14F71EB80]`.
+- The jump function has only two callers (0x1404474DF and the callback).
+- Why script `Debug.Command("jump ...")` did nothing: `jump` is an input variable, not a
+  console command (Debug.Command does work for real commands, e.g. `clear_item`).
+- A per-frame hook on the game thread is possible by patching the exe's import of
+  `SDL_PollEvent` (SDL3.dll), so the DLL can track "time since last on the ground".
+
+**Coyote plan (DLL v0.2):**
+1. Per frame (SDL_PollEvent hook): call 0x140496320 and read the contact flags; remember
+   the last time the player was on terrain/object (not climbing, not mantling), and whether
+   the player has jumped since (set when our callback sees an accepted jump).
+2. Jump callback wrapper: call the original. If it was a press, the player is now in the
+   air, was on the ground ≤ 150 ms ago, didn't jump since, and isn't mantling/climbing →
+   call 0x140519AD0(0, 14.0f) ourselves: a real engine jump, just late.
+3. Jump buffer (same hook): a press up to ~100 ms before landing jumps on touch-down.
+4. All of it checked against the known build first (record name "jump", callback pointer,
+   first bytes of each function); otherwise log and do nothing. Settings in
+   ThiefMovement.ini (`[Jump] CoyoteMs`, `BufferMs`, 0 = off).
+Side note: the native jump-held byte (+0x4B) would also allow a native "sticky jump" for
+mantling. Not needed now: Part 2 is done in script.
+
 ## Build order
 
 1. Research R4 → **Part 1** (hit shapes). Quick, independent, you feel it right away.
