@@ -5,12 +5,15 @@
 //  R3 whether scripts can tell the player is on a ladder or rope (Physics.GetClimbingObject)
 //  R5 the vertical speed of a normal jump
 //  R1 whether any script message shows a jump press (every player message is logged)
+// v0.2: hunts for failed mantles. Every jump/fall ends with one line:
+//   "MANTLE OK" (the engine grabbed a ledge), "*** MISS?" (a reachable ledge 1-8 ft above the
+//   take-off floor was within 2 ft but no mantle happened), or "LAND" (nothing to mantle).
+// Each carries: closest wall, ledge height, peak, headroom, approach angle, camera pitch, speed.
 // Everything goes to darkscript.log as "[MoveProbe]" lines. Nothing in the game is changed.
 //
 // Units are feet. "feet" = the bottom of the player (centre minus the floor distance, ~3.0 ft).
 
 const MP_SAMPLE_MS = 50;     // log interval while in the air / climbing / near a ledge
-const MP_WALL_MS = 500;      // log interval while standing at a wall
 const MP_GROUND = 3.4;       // floor within this below the centre = on the ground (standing ~3.0)
 const MP_FEET = 3.0;         // centre-to-feet when no floor is found
 const MP_WALL_RAY = 3.0;     // how far ahead to look for a wall
@@ -44,8 +47,8 @@ class MoveProbe
 	m_peakZ = 0.0;
 	m_maxVz = 0.0;
 	m_lastSample = 0;
-	m_lastWall = 0;
-	m_lastCam = 0.0;
+	m_air = null;          // per jump/fall: what was seen in the air
+	m_lastHs = 0.0;
 
 	constructor()
 	{
@@ -77,6 +80,7 @@ class MoveProbe
 		return sqrt(dx * dx + dy * dy + dz * dz);
 	}
 
+	// Physics.GetClimbingObject: v0.1 showed it exists; the climbed object comes back as the return value.
 	function Climbing()
 	{
 		if (m_climbApi == false)
@@ -84,14 +88,14 @@ class MoveProbe
 		try
 		{
 			local r = Physics.GetClimbingObject(m_player, m_climbObj);
-			if (m_climbApi == null)
-			{
-				m_climbApi = true;
-				MPLog("Physics.GetClimbingObject works (returned " + r + ")");
-			}
+			m_climbApi = true;
 			local id = 0;
-			try { id = m_climbObj.tointeger(); } catch (e) { try { id = ("" + m_climbObj).tointeger(); } catch (e2) { id = -1; } }
-			return (r && id != 0) ? ("" + id + " " + Object.GetName(Object.Archetype(id))) : "no";
+			try { id = r.tointeger(); } catch (e) { try { id = m_climbObj.tointeger(); } catch (e2) { id = 0; } }
+			if (id != 0)
+				return "" + id + " " + Object.GetName(Object.Archetype(id));
+			if (r != null && ("" + r).find("null") == null)
+				return "raw:" + r;
+			return "no";
 		}
 		catch (e)
 		{
@@ -99,6 +103,49 @@ class MoveProbe
 			MPLog("Physics.GetClimbingObject not available: " + e);
 			return "n/a";
 		}
+	}
+
+	function Pitch()
+	{
+		try { return Camera.GetFacing().y; } catch (e) { return 0.0; }
+	}
+
+	// Look along horizontal (dx, dy) from chest height: wall distance, ledge top above the feet,
+	// headroom on the ledge, and how far off straight-on the approach is (degrees, from two side rays).
+	function Probe(pos, feetZ, dx, dy)
+	{
+		local chest = vector(pos.x, pos.y, pos.z + 0.5);
+		local wall = Ray(chest, vector(chest.x + dx * MP_WALL_RAY, chest.y + dy * MP_WALL_RAY, chest.z));
+		if (wall == null)
+			return null;
+		local res = { wall = wall, ledge = null, room = null, angle = null };
+		local ax = pos.x + dx * (wall + 0.4), ay = pos.y + dy * (wall + 0.4);
+		local top = feetZ + 9.0;
+		local d = Ray(vector(ax, ay, top), vector(ax, ay, feetZ - 0.5));
+		if (d != null && d > 0.05)
+		{
+			res.ledge = (top - d) - feetZ;
+			local up = Ray(vector(ax, ay, top - d + 0.1), vector(ax, ay, top - d + 6.0));
+			res.room = (up == null) ? 6.0 : up;
+		}
+		// Side rays 0.4 ft left and right: the wall's direction gives the approach angle.
+		local px = -dy * 0.4, py = dx * 0.4;
+		local l = vector(chest.x + px, chest.y + py, chest.z), r = vector(chest.x - px, chest.y - py, chest.z);
+		local dl = Ray(l, vector(l.x + dx * MP_WALL_RAY, l.y + dy * MP_WALL_RAY, l.z));
+		local hl = vector(m_hit.x, m_hit.y, m_hit.z);
+		local dr = Ray(r, vector(r.x + dx * MP_WALL_RAY, r.y + dy * MP_WALL_RAY, r.z));
+		if (dl != null && dr != null)
+		{
+			local tx = m_hit.x - hl.x, ty = m_hit.y - hl.y;
+			local tl = sqrt(tx * tx + ty * ty);
+			if (tl > 0.01)
+			{
+				local c = fabs(dx * tx / tl + dy * ty / tl);
+				if (c > 1.0) c = 1.0;
+				res.angle = asin(c) * 180.0 / PI;   // 0 = straight at the wall, 90 = along it
+			}
+		}
+		return res;
 	}
 
 	function OnFrameUpdate(deltaTime = 0.0)
@@ -126,69 +173,78 @@ class MoveProbe
 			m_wasClimb = climbing;
 		}
 
-		// Direction: where you're moving, or where you look when standing still.
-		local dx, dy;
-		if (hs > 0.5)
-		{
-			dx = vx / hs; dy = vy / hs;
-		}
-		else
-		{
-			dx = 1.0; dy = 0.0;
-			try
-			{
-				local h = Camera.GetFacing().z * PI / 180.0;
-				dx = cos(h); dy = sin(h);
-			}
-			catch (e) {}
-		}
-		// Wall ahead at chest height, then the ledge top just past the wall face.
-		local chest = vector(pos.x, pos.y, pos.z + 0.5);
-		local wall = Ray(chest, vector(chest.x + dx * MP_WALL_RAY, chest.y + dy * MP_WALL_RAY, chest.z));
-		local ledgeH = null, room = null;
-		if (wall != null)
-		{
-			local ax = pos.x + dx * (wall + 0.4), ay = pos.y + dy * (wall + 0.4);
-			local top = feetZ + 8.0;
-			local d = Ray(vector(ax, ay, top), vector(ax, ay, feetZ - 0.5));
-			if (d != null)
-			{
-				ledgeH = (top - d) - feetZ;
-				local up = Ray(vector(ax, ay, top - d + 0.1), vector(ax, ay, top - d + 6.0));
-				room = (up == null) ? 6.0 : up;
-			}
-		}
-
-		// Ground <-> air events.
+		// Ground <-> air.
 		if (m_wasGround && !ground)
 		{
 			m_takeoffT = t; m_takeoffZ = feetZ; m_peakZ = feetZ; m_maxVz = vz;
-			MPLog(format("TAKEOFF %s vz=%.2f hspeed=%.2f cam=%.2f wall=%s ledge=%s",
-				vz > 1.0 ? "(jump?)" : "(walk-off?)", vz, hs, camOff, MPf(wall), MPf(ledgeH)));
+			m_air = { freeze = false, best = null, bestRel = null, bestPitch = 0.0, bestHs = 0.0, bestGap = null,
+				bumps = 0, takeHs = hs, takeVz = vz, takeCam = camOff };
+			MPLog(format("TAKEOFF %s vz=%.2f hs=%.2f cam=%.2f pitch=%.1f",
+				vz > 1.0 ? "jump" : "walk-off", vz, hs, camOff, Pitch()));
 		}
-		if (!ground)
+
+		if (!ground && m_air != null)
 		{
 			if (feetZ > m_peakZ) m_peakZ = feetZ;
 			if (vz > m_maxVz) m_maxVz = vz;
+			if (fabs(vz) < 0.01 && hs < 0.01 && !m_air.freeze)
+			{
+				m_air.freeze = true;
+				MPLog(format("GRAB (engine mantle starts) dz=%.2f", feetZ - m_takeoffZ));
+			}
+			if (m_lastHs > 3.0 && hs < m_lastHs * 0.5 && !m_air.freeze)
+				m_air.bumps++;
+			// Look both where you move and where you face; keep the closest wall with a ledge.
+			local probes = [];
+			if (hs > 0.5)
+				probes.append(Probe(pos, feetZ, vx / hs, vy / hs));
+			try
+			{
+				local h = Camera.GetFacing().z * PI / 180.0;
+				probes.append(Probe(pos, feetZ, cos(h), sin(h)));
+			}
+			catch (e) {}
+			foreach (pr in probes)
+			{
+				if (pr == null || pr.ledge == null)
+					continue;
+				if (m_air.best == null || pr.wall < m_air.best.wall)
+				{
+					m_air.best = pr;
+					m_air.bestRel = feetZ + pr.ledge - m_takeoffZ;   // ledge top above the take-off floor
+					m_air.bestPitch = Pitch();
+					m_air.bestHs = hs;
+				}
+			}
+			if (m_air.best != null && t - m_lastSample >= MP_SAMPLE_MS)
+			{
+				m_lastSample = t;
+				local b = probes.len() > 0 ? probes[probes.len() - 1] : null;
+				MPLog(format("S dz=%.2f vz=%.2f hs=%.2f cam=%.2f pitch=%.1f wall=%s ledge=%s angle=%s",
+					feetZ - m_takeoffZ, vz, hs, camOff, Pitch(),
+					b ? MPf(b.wall) : "-", b ? MPf(b.ledge) : "-", b ? MPf(b.angle) : "-"));
+			}
 		}
-		if (!m_wasGround && ground)
-			MPLog(format("LAND after %d ms: peak %.2f above takeoff, end %.2f, max vz %.2f, landing vz %.2f",
-				(t - m_takeoffT).tointeger(), m_peakZ - m_takeoffZ, feetZ - m_takeoffZ, m_maxVz, vz));
-		m_wasGround = ground;
+		m_lastHs = hs;
 
-		// Samples: in the air, climbing, or when the camera moves a lot (mantle) -> every 50 ms;
-		// standing at a wall -> every 500 ms (shows ledge heights of what you face).
-		local camMoving = fabs(camOff - m_lastCam) > 0.05;
-		m_lastCam = camOff;
-		local busy = !ground || climbing || fabs(vz) > 0.5 || camMoving;
-		if ((busy && t - m_lastSample >= MP_SAMPLE_MS) || (!busy && wall != null && wall < 1.5 && t - m_lastWall >= MP_WALL_MS))
+		if (!m_wasGround && ground && m_air != null)
 		{
-			m_lastSample = t;
-			m_lastWall = t;
-			MPLog(format("%s %s feetZ=%.2f dz=%s vz=%.2f hs=%.2f cam=%.2f floor=%s wall=%s ledge=%s room=%s climb=%s",
-				busy ? "S" : "W", ground ? "ground" : "air", feetZ, ground ? "-" : MPf(feetZ - m_takeoffZ), vz, hs, camOff,
-				MPf(floor), MPf(wall), MPf(ledgeH), MPf(room), climb));
+			local a = m_air;
+			local base = format("after %d ms: peak %.2f, end %.2f, take-off vz %.2f hs %.2f",
+				(t - m_takeoffT).tointeger(), m_peakZ - m_takeoffZ, feetZ - m_takeoffZ, a.takeVz, a.takeHs);
+			local near = "";
+			if (a.best != null)
+				near = format(" | closest wall %.2f, ledge %.2f above take-off floor (peak was %.2f), room %s, angle %s, pitch %.1f, hs there %.2f, bumps %d",
+					a.best.wall, a.bestRel, m_peakZ - m_takeoffZ, MPf(a.best.room), MPf(a.best.angle), a.bestPitch, a.bestHs, a.bumps);
+			if (a.freeze)
+				MPLog("MANTLE OK " + base + near);
+			else if (a.best != null && a.best.wall <= 2.0 && a.bestRel >= 1.0 && a.bestRel <= 8.0 && (a.best.room == null || a.best.room >= 2.0) && !climbing)
+				MPLog("*** MISS? " + base + near);
+			else
+				MPLog("LAND " + base + near);
+			m_air = null;
 		}
+		m_wasGround = ground;
 	}
 }
 
