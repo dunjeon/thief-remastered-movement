@@ -1,16 +1,19 @@
-# Thief Movement (work in progress)
+# Thief Movement
 
 Movement and combat feel tweaks for Thief: The Dark Project Remastered.
 Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Parts
 
-| Part | State |
-|---|---|
-| 1. Bigger player weapon hit spheres (0.15 -> 0.25 ft) | done: `dll/` (winmm.dll) |
-| 2. Forgiving mantle: after a jump, the mod mantles onto a reachable ledge the engine skipped | done: `mod/` (Squirrel), v0.8 |
-| 3. Coyote time (150 ms) + jump buffer (100 ms) | done: `dll/` (winmm.dll v0.2) |
-| 4. Engine mantle/jump patch | only if needed |
+| Feature | Where | State |
+|---|---|---|
+| Forgiving mantle: a tapped jump at a reachable ledge still gets you onto it | `mod/` (movement.kpf) | done |
+| Ladder catch: falling past a ladder grabs it | `mod/` (movement.kpf) | done |
+| Bigger player sword/blackjack hit spheres (0.15 -> 0.25 ft) | `dll/` (winmm.dll) | done |
+| Coyote time (150 ms) + jump buffer (100 ms) | `dll/` (winmm.dll) | done |
+| Rope catch: falling past a rope grabs it; let go, drop 6 ft, it catches you again | `dll/` (winmm.dll) | done |
+
+Current: movement.kpf v0.14, winmm.dll v0.9, debug off. Not released.
 
 ## Layout
 

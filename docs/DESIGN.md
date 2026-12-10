@@ -1,6 +1,9 @@
 # Thief Movement — design
 
-Status (2026-12-10): Part 1 done (winmm.dll v0.1); Part 2 done (mod v0.8, forgiving mantle); Part 3 done (winmm.dll v0.2: coyote 150 ms + jump buffer 100 ms).
+Status (2026-12-10): all parts done, debug off, not released.
+- Script mod (movement.kpf v0.14): forgiving mantle; ladder catch while falling.
+- DLL (winmm.dll v0.9): bigger weapon hit spheres; coyote time + jump buffer; rope catch while falling.
+  No fixed addresses: finds the engine code by byte patterns (see "No fixed addresses").
 
 ## Changed game values
 
@@ -8,7 +11,16 @@ Every engine value this mod changes, with the original. Keep this table current.
 
 | What | Where | Original | Changed to | Since | How |
 |---|---|---|---|---|---|
-| Player sword + blackjack hit-sphere radius (4 spheres, creature `armsw2`) | Thief1Remastered.exe `.data`, 0x140F5DCAC + n×0x14 (n = 0..3) | **0.15 ft** | **0.25 ft** (ThiefMovement.ini `[Weapon] SphereRadius`, allowed 0.05-0.6) | winmm.dll v0.1, 2026-12-10 | Written once at load, only after checking the table matches game version 1.1.7314 |
+| Player sword + blackjack hit-sphere radius (4 spheres, creature `armsw2`) | exe `.data`: the `armsw2` creature entry's weapon-sphere rows (0x140F5DCAC + n×0x14 in 1.1.7314) | **0.15 ft** | **0.25 ft** (ThiefMovement.ini `[Weapon] SphereRadius`, allowed 0.05-0.6) | winmm.dll v0.1, 2026-12-10 | Written once at load. Found from the `armsw2` string (v0.6+); only if all 4 rows look as expected |
+
+Engine code the DLL hooks (behaviour, no stored values changed). All found by pattern search (v0.6+):
+
+| Hook | What it does | Since |
+|---|---|---|
+| `jump` + `jumpblock` input callbacks (pointer at input record +0x68) | wrapped: coyote time (150 ms) and jump buffer (100 ms) call the engine's own jump | v0.2 |
+| jump function's ground-contact call | sent through 14 bytes of int3 padding to the DLL, which reports full contact only during the DLL's own (coyote/buffer) jumps | v0.2 |
+| exe import slot `SDL3.dll!SDL_PollEvent` | once-per-frame tick (ground tracking, rope catch) | v0.2 |
+| rope attach | falling within 2 ft of a rope: the engine's own rope-grab steps (player model +0xC4/+0xDC, attach function, player state "climbing") | v0.6 |
 
 For comparison (not changed): guards' and most creatures' weapon spheres are 0.40 ft.
 
@@ -41,6 +53,21 @@ ladders and off a rope arrow):
 | `MV_LIFT_MS` / `MV_ONTO_MS` | 200 / 120 ms | smooth lift (ease-out), then onto the ledge (smoothstep) |
 | `MV_SETTLE_MS` | 250 ms | hold still on the ledge afterwards |
 | `MV_DEBUG` | 0 | 1 = log every decision to darkscript.log as `[ThiefMovement]` |
+
+Ladder catch (mod v0.9, 22/22 in test; unchanged since): falling (vz < `MV_CATCH_FALL_VZ` -2 ft/s)
+within `MV_CATCH_REACH` 2.5 ft of a ladder -> eased 120 ms to `MV_CATCH_STAND` 1.3 ft in front of its
+climbable face, facing it, then pushed in at `MV_CATCH_PUSH` 4 ft/s; the engine's first-touch grab
+catches it. Not within 500 ms of jumping off / 300 ms of letting go of a ladder; max 4 tries per fall.
+
+Rope catch (DLL v0.9, user: "seems better", 2026-12-10). `ThiefMovement.ini [Rope]`:
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `Catch` | 1 | rope catch on |
+| `CatchReach` | 2.0 ft | falling (> 2 ft/s) this close to the rope's line at the player's height -> attached |
+| `ReCatchDrop` | 6 ft | the rope just left (let go or jumped off) catches again only this far below where it was left; 0.15 s on the ground clears it |
+| (fixed) stuck rescue | 400 ms | in the air near a rope but not moving up/down (|vz| < 1 ft/s) -> attached |
+| `Log` | 0 | 1 = rope segment debug lines in ThiefMovement.log |
 
 ## Non-goals
 

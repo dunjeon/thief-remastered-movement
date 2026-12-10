@@ -9,13 +9,13 @@
 // Then the player is lifted onto the ledge in two quick moves (up, then forward). The engine's own
 // mantle also moves the player ~3.4 ft in one frame, so this looks the same.
 //
-// Ladder/rope catch: while falling, a ladder or rope within reach (rays around the player) gets the
-// player eased against it, facing it, so the engine's grab (called every airborne frame by the
-// optional winmm.dll; otherwise the engine's own first-touch grab) catches it.
+// Ladder catch: while falling, a ladder within reach (found by an object scan) gets the player eased
+// in front of its climbable face, facing it, then pushed into it so the engine's own first-touch grab
+// catches it. Ropes are caught by the DLL part (winmm.dll), not here.
 //
 // Design and measurements: docs/DESIGN.md in the thief-movement repo.
 
-const MV_DEBUG = 1;
+const MV_DEBUG = 0;
 
 const MV_JUMP_VZ = 9.0;        // leaving the ground faster than this upward = a jump (measured 10.1-12.9)
 const MV_GROUND = 3.4;         // floor within this below the player's centre = on the ground (standing ~3.0)
