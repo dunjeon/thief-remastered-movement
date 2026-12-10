@@ -23,7 +23,8 @@ const MV_LEDGE_MAX = 5.0;      // ft above the feet: highest ledge we lift onto 
 const MV_ROOM_CROUCH = 3.6;    // ft of headroom on the ledge needed at least (crouch height)
 const MV_ONTO = 1.1;           // ft past the wall face where the player is put down
 const MV_CONFIRM_MS = 50;      // wait this long after first seeing the ledge for an engine grab (held jump grabs at once)
-const MV_STEP_MS = 90;         // time between the "up" and the "forward" move
+const MV_LIFT_MS = 200;        // the smooth lift up (fast at first, easing off at the top)
+const MV_ONTO_MS = 120;        // the smooth move forward onto the ledge
 const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player still this long (like the engine's mantle)
 
 class ThiefMovement
@@ -44,7 +45,8 @@ class ThiefMovement
 	m_why = "";                // why FindLedge last said no (debug)
 	m_dirX = 1.0;              // last real movement direction (kept when the wall stops us)
 	m_dirY = 0.0;
-	m_stepT = -1;              // pending forward move: time and destination
+	m_stepT = -1;              // assist in progress: start time (-1 = none)
+	m_from = null;             // where the assist started
 	m_dest = null;
 	m_settleUntil = -1;        // hold the player on the ledge spot until this time
 
@@ -183,17 +185,32 @@ class ThiefMovement
 			return;
 		local t = Engine.SimTime();
 
-		// Second half of an assist: move onto the ledge.
+		// Assist in progress: a small move every frame, up (ease-out) then onto the ledge (smoothstep).
 		if (m_stepT >= 0)
 		{
-			if (t - m_stepT >= MV_STEP_MS)
+			local e = t - m_stepT;
+			local at;
+			if (e < MV_LIFT_MS)
 			{
-				Object.Teleport(m_player, m_dest, Object.Facing(m_player));
-				Physics.SetVelocity(m_player, vector(0, 0, 0));
+				local u = e.tofloat() / MV_LIFT_MS;
+				local k = 1.0 - (1.0 - u) * (1.0 - u);
+				at = vector(m_from.x, m_from.y, m_from.z + (m_dest.z - m_from.z) * k);
+			}
+			else if (e < MV_LIFT_MS + MV_ONTO_MS)
+			{
+				local u = (e - MV_LIFT_MS).tofloat() / MV_ONTO_MS;
+				local k = u * u * (3.0 - 2.0 * u);
+				at = vector(m_from.x + (m_dest.x - m_from.x) * k, m_from.y + (m_dest.y - m_from.y) * k, m_dest.z);
+			}
+			else
+			{
+				at = m_dest;
 				m_stepT = -1;
 				m_settleUntil = t + MV_SETTLE_MS;
-				Log("assist: onto the ledge, holding still " + MV_SETTLE_MS + " ms");
+				Log("assist: on the ledge after " + e + " ms, holding still " + MV_SETTLE_MS + " ms");
 			}
+			Object.Teleport(m_player, at, Object.Facing(m_player));
+			Physics.SetVelocity(m_player, vector(0, 0, 0));
 			return;
 		}
 
@@ -301,10 +318,11 @@ class ThiefMovement
 			found = m_seen;
 		}
 
-		// Assist: straight up to standing height over the ledge, then (next step) onto it.
+		// Assist: from here, smoothly straight up to standing height over the ledge, then onto it
+		// (the frames that follow do the moving; the path was checked clear).
 		m_done = true;
 		m_dest = found.dest;
-		Object.Teleport(m_player, vector(pos.x, pos.y, m_dest.z), Object.Facing(m_player));
+		m_from = vector(pos.x, pos.y, pos.z);
 		Physics.SetVelocity(m_player, vector(0, 0, 0));
 		m_stepT = t;
 		Log(format("assist: lifting %.2f ft (ledge %.2f above the feet, vz was %.2f)", m_dest.z - pos.z, found.h, vz));

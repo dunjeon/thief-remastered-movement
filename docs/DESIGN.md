@@ -325,6 +325,11 @@ reach and jump speed, and patch them in memory at startup.
   the ledge. User: "nailed it".
 - **v0.5:** after landing on the ledge, hold the player still for 250 ms (no sideways
   movement, like the engine's mantle settle), so a pushed stick doesn't carry them on.
+- **v0.5:** user: "feels good", but "a bit jarring" (two instant pops: up 3.4 ft in one
+  frame, then forward).
+- **v0.6:** smooth mantle: lift over 200 ms (ease-out), onto the ledge over 120 ms
+  (smoothstep), one small teleport per frame, then the 250 ms settle. Total about 0.57 s
+  (the engine's own mantle measured about 0.55 s).
 - Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
   the wall).
 
