@@ -1,6 +1,6 @@
 # Thief Movement — design
 
-Status (2026-12-10): Part 1 done (winmm.dll v0.1); Part 2 done (mod v0.8, forgiving mantle); Part 3 coyote time: research.
+Status (2026-12-10): Part 1 done (winmm.dll v0.1); Part 2 done (mod v0.8, forgiving mantle); Part 3 done (winmm.dll v0.2: coyote 150 ms + jump buffer 100 ms).
 
 ## Changed game values
 
@@ -414,6 +414,9 @@ the vertical velocity and sets the take-off speed, so a coyote jump from a fall 
 
 **v0.2 test 2 (2026-12-10): coyote works** ("feels good"): coyote jumps at 34 and 117 ms after
 leaving the ground. Jump buffer not exercised in this run (fired once in test 1, before the contact fix).
+
+**v0.2 test 3: jump buffer works** (pressed 66 ms before landing → jumped on touch-down; a press
+667 ms before landing correctly did nothing). Part 3 done; `Log=0` by default.
 
 Side note: the native jump-held byte (+0x4B) would also allow a native "sticky jump" for
 mantling. Not needed now: Part 2 is done in script.
