@@ -15,7 +15,7 @@ Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIG
 | Air control: steer with the stick/keys in mid-air | `dll/` (winmm.dll) | done |
 | Rope catch: falling past a rope grabs it; let go, drop 6 ft, it catches you again | `dll/` (winmm.dll) | done |
 
-Current: release v0.17 = movement.kpf v0.17 (code unchanged since v0.15) + winmm.dll v0.16, debug off.
+Current: release v0.18 = movement.kpf v0.18 (code unchanged since v0.15) + winmm.dll v0.18, debug off.
 
 ## Download & install
 1. Download **Thief-Movement-v<version>.zip** from [Releases](https://github.com/dunjeon/thief-remastered-movement/releases/latest) and unzip it anywhere.

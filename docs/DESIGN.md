@@ -1,7 +1,7 @@
 # Thief Movement — design (current state)
 
 Thief: The Dark Project Remastered. Makes movement and combat more forgiving without adding moves.
-Current: **release v0.17** = **movement.kpf v0.17** (script, code unchanged since v0.15) + **winmm.dll v0.16** (DLL).
+Current: **release v0.18** = **movement.kpf v0.18** (script, code unchanged since v0.15) + **winmm.dll v0.18** (DLL).
 How each part was found and every failed attempt: [HISTORY.md](HISTORY.md).
 
 ## The two pieces
@@ -117,6 +117,7 @@ always written. Script debug: `MV_DEBUG` in `movement.nut` (0 in anything releas
 | Higher jump | log: strength 14.00 -> 15.65 applied every session since v0.12, take-off vz 14.5 (was ~12.4); user: "height feels ok" at x1.25. Fall damage / landing noise not checked |
 | Air control | v0.14 log: forward 11 / back 5.5 / sidestep 7.7 ft/s reached, running jumps keep speed, works from the first jump; user: "feels pretty good" (Accel 25). v0.15 log (43 airborne stretches): jumps steer through the fall; walk-offs/drops (engine mode 6 too, but no jump press, vz 0 at take-off) and swimming (mode 2) get none; user: "seems ok now". Ladder catch + air control after a jump: user tested, "ok" (debug log was off, no log evidence) |
 | Sweep fixes (v0.16 DLL) | swim test: 8 coyote/buffer jumps skipped while swimming, top swim speed 9.2 ft/s (was 19.9 with spam-jumping); coyote + buffer still fired on land; user: "feels good". Air control with CoyoteMs=0 + BufferMs=0: tested, steering 0 -> 3.8..10 ft/s in 5 jumps. Load-mid-air reset: not tested (user: non-issue) |
+| Kill switch fix (v0.18 DLL) | v0.17 log: air control switched off 28 s into a new game (sidestep 26 degrees off, a slanted wall). v0.18 log: new game, sidestepping along walls, no switch-off; user: "that worked". |
 | DLL on Windows | never run |
 
 ## Known gaps
