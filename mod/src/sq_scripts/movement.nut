@@ -33,7 +33,7 @@ const MV_ONTO_MS = 120;        // the smooth move forward onto the ledge
 const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player still this long (like the engine's mantle)
 const MV_CATCH_REACH = 2.5;    // ft from the centre: a ladder/rope this close while falling gets caught (touching ~1.2-1.3)
 const MV_CATCH_STAND = 1.3;    // ft from the centre to the ladder face / rope after the ease (just short of touching)
-const MV_CATCH_STAND_ROPE = 0.9; // ropes are thin: stand closer
+const MV_CATCH_STAND_ROPE = 1.6; // ft from the rope line: just outside touching (the engine grabs at ~1.2), so the push is a NEW touch
 const MV_CATCH_ROPE_VZ = -2.0; // ft/s: a rope catch slows the fall to this (DLL v0.5 log: rope grabs only
                                // happened from slow falls, -2..-4; at -10..-23 the player passed through the rope)
 const MV_CATCH_PUSH = 4.0;     // ft/s sideways into the ladder/rope after the ease, so the physics registers a real touch
@@ -83,6 +83,7 @@ class ThiefMovement
 	m_catchKind = "";
 	m_catchObjAt = null;       // its position when the catch started (debug: do ropes move?)         // horizontal unit vector from the player into the ladder/rope
 	m_catchTries = 0;          // catches tried this airtime
+	m_skipCatchId = -1;        // the ladder/rope just jumped off: never re-caught until ground or another climb
 	m_scanLogT = -1;           // debug: last "catch scan" line
 	m_climbList = null;        // known ladders/ropes: id -> { kind, size (ladder box) or len (rope) }
 	m_lastCount = -1;          // debug: ladders/ropes known at the last "pass done" line
@@ -269,7 +270,7 @@ class ThiefMovement
 		{
 			local o = null, hd = 0.0;
 			try { o = Object.Position(id); hd = Object.Facing(id).z * PI / 180.0; } catch (e) { o = null; }
-			if (o == null)
+			if (o == null || id == m_skipCatchId)
 				continue;
 			local rx = pos.x - o.x, ry = pos.y - o.y, rz = pos.z - o.z;
 			local cx, cy, d, tgt = null, fdx = 1.0, fdy = 0.0;
@@ -541,6 +542,7 @@ class ThiefMovement
 		if (ground)
 		{
 			m_catchTries = 0;
+			m_skipCatchId = -1;
 			m_lastGroundT = t;
 			m_wasGround = true;
 			m_wasClimb = false;
@@ -574,6 +576,7 @@ class ThiefMovement
 				catch (e) {}
 			}
 			m_catchTries = 0;
+			m_skipCatchId = -1;
 			m_lastClimbT = t;
 			m_wasClimb = true;
 			m_wasGround = false;
@@ -604,6 +607,8 @@ class ThiefMovement
 			}
 			if (m_jumped)
 				Log(format("jump%s (vz %.2f, hs %.2f): watching for a ledge", fromClimb ? " off a ladder/rope" : "", vz, hs));
+			if (fromClimb && m_jumped)
+				m_skipCatchId = m_climbId;
 			if (fromClimb)
 				m_noCatchUntil = t + (m_jumped ? MV_CATCH_JUMPOFF_MS : MV_CATCH_DROP_MS);
 		}

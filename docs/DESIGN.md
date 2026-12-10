@@ -492,6 +492,13 @@ player passing 0.02-0.2 ft from the line (straight through it) without a grab.
 -> **mod v0.10 (test):** during a rope catch the fall is slowed to -2 ft/s (`MV_CATCH_ROPE_VZ`) while
 easing and pushing. Ladders unchanged. The DLL rope logger stays on for this test.
 
+**v0.10 result:** many more catches, but typically the 1st try (started ~1.0 ft from the line, already
+touching: the engine grabs at ~1.17) failed and a retry from farther out grabbed; one fall failed all
+4 tries. Also 2 jump-offs were re-caught by the same rope 500 ms later.
+-> **mod v0.11 (test):** rope stand-off 0.9 -> 1.6 ft (push makes a new touch, like ladders at 1.3 from
+the face); after a JUMP off a ladder/rope that same object is never re-caught until ground or another
+climb (a drop/let-go still is, after 300 ms).
+
 ## Build order
 
 1. Research R4 → **Part 1** (hit shapes). Quick, independent, you feel it right away.
