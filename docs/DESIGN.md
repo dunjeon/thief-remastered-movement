@@ -300,6 +300,13 @@ reach and jump speed, and patch them in memory at startup.
   until landing or the end of the mantle, then `-jump`. The engine then does its own
   real mantle with its own rules and animation. Unknowns: does `+jump` from a script
   count as held? Does holding through the landing cause a second jump?
+- **Tap test (probe v0.2, 2026-12-10): first real miss caught.** Running jump
+  (vz 12.37, hs 14.7) across a gap; reached the far wall only after the peak (already
+  falling, 1 ft below take-off), straight on (angle 1.8°), wall 1.2 ft, ledge top 2.56 ft
+  above the take-off floor (about 3.5 ft above the feet at contact), headroom 6+ ft.
+  No grab; fell 14 ft. A held-jump mantle grabs ledges up to about 6 ft above the feet,
+  even while falling (an earlier MANTLE OK grabbed at dz 0 on the way down), so this
+  fits "jump was released". Sticky jump would have kept the mantle check alive.
 - Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
   the wall).
 
