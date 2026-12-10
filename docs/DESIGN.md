@@ -421,7 +421,7 @@ leaving the ground. Jump buffer not exercised in this run (fired once in test 1,
 Side note: the native jump-held byte (+0x4B) would also allow a native "sticky jump" for
 mantling. Not needed now: Part 2 is done in script.
 
-### Grab ladders/ropes while falling (DLL v0.3, 2026-12-10, in test)
+### Grab ladders/ropes while falling (DLL v0.3, 2026-12-10; REMOVED in DLL v0.4, see the ladder/rope catch below)
 
 User request: "if the user is falling and the object is close they should just stick".
 - 0x1404DE780(player id) = engine "grab the climbable I'm touching": scans the player's current
@@ -434,6 +434,45 @@ User request: "if the user is falling and the object is close they should just s
   leaving a ladder/rope (so jumping off doesn't re-grab), the DLL calls 0x1404DE780. Only real
   contact with a climbable side grabs, so the result is the engine's own climb. ini `[Climb]
   GrabWhileFalling=1`.
+
+### Ladder/rope catch while falling (mod v0.9, 2026-12-10)
+
+User: "if the user is falling and the object is close they should just stick".
+- DLL v0.3 called the engine try-grab every airborne frame: never caught anything (tried up to 99
+  frames per fall, 0 contact frames). The engine grab needs a real physics CONTACT, and for a ladder
+  the contact must be on a climbable side the player faces. DLL v0.4 removed it.
+- Ray checks (Engine.ObjRaycast) NEVER hit ladders (13 scans, only a plant was hit). So the script
+  finds ladders/ropes by scanning object ids (200/frame, 1..12000, forever): ropes first by PhysRope
+  / PlacedRope / RopeArrowRope (rope arrows ALSO inherit "climbable"), ladders by inheriting
+  "climbable" or PhysAttr "Climbable Sides" != 0. Ladder box = PhysDims "Size" (e.g. 0.25-0.5 x 1.5 x
+  12-24), centred on the object position, heading only. miss7: 13 ladders + 2 rope arrows; another
+  map 34.
+- Catch (falling, vz < -2, not 300 ms after letting go / 500 ms after jumping off, max 4 tries):
+  ladder -> slide in front of the thick face on the player's side (MV_CATCH_STAND 1.3 ft from the
+  face, 0.3 ft in from the edges), facing it, then push into it at 4 ft/s keeping vz -> the engine's
+  own first-touch grab catches it. **Script-only, no DLL needed: 22/22 ladder catches** (most within
+  33 ms) with the DLL grab off. Aiming at the nearest point (a corner) failed: no contact.
+- Ropes: object position = the fixed ANCHOR (moved 0.00 ft during every catch). While climbing, the
+  player is held ~1.0 ft from the anchor's vertical line at every depth (3-27 ft) and any direction,
+  so a still rope hangs straight down. Rope catch (0.9 ft from the line, approach along the camera
+  heading when within 0.4 ft of the line, push toward the line) works for falls past a still rope,
+  but misses after letting go: the player is pushed straight THROUGH the anchor line with no contact
+  (likely the rope swings after release; the script can't see rope segments). User: it grabs when
+  the rope swings back close.
+
+**Next: Option B (user chose it, 2026-12-10): rope catch from real rope segment positions.**
+Known from the try-grab function 0x1404DE780 (see "Grab ladders/ropes while falling"):
+- phys model lookup: 0x140040210(&table 0x1419D10BC, &out, (int64)objId) -> out+8 -> **model.
+- model+0x1C submodel count; model+0x11C -> submodel array, stride 0x50, position = 3 floats at +0
+  (rope branch: `[[rdi+0x11C] + i*0x50 + 0/4/8]` minus the player's submodel position, dotted with
+  the player's facing (orientation at model+0x54 via 0x140949E70) must be > 0: rope in FRONT).
+- model+0x30 flags: 0x4000 checked for non-OBB climbables (= rope?); model+0xE8 -> [0] type, 3 = OBB.
+- model+0x21C: second per-submodel array, stride 0x78 (velocities? used by the contact handler).
+- Attach writes model+0xC4 = climbed object id, +0xDC = segment index, then 0x1404E7180(model, sub).
+Plan: (1) DLL debug only: for the rope arrows, log submodel count + positions each 0.25 s while the
+player is near; check against the 1.0 ft climbing offset and the swing. (2) Choose how the player
+gets moved: DLL writes position/velocity, or a channel to the script. (3) Aim the catch at the
+nearest segment in front of the player. Ladders stay script-side.
 
 ## Build order
 
