@@ -263,6 +263,31 @@ reach and jump speed, and patch them in memory at startup.
 - **R6. Curiosity check:** `new_mantle_fwd` and `jump_speed_boost` in the console, 2
   minutes, note anything visible.
 
+### Movement probe v0.1 results (2026-12-10, stock mission, user test)
+
+- **R5 jump:** take-off vz **12.37 ft/s** (10.1-12.9 seen; standing and running alike),
+  gravity about **32 ft/s²** (vz drops 1.6 per 50 ms). A jump on flat ground peaks about
+  **2.2 ft** up and lasts about **0.77 s**. Running speed about 10 ft/s (up to 14-18).
+- **R2 engine mantle signature:** in the air, velocity suddenly becomes exactly 0
+  (vz = 0 and hs = 0) and stays there about **0.3 s** (the "grab"); then the player's
+  position **jumps up ~3.4 ft in one frame**, and the camera offset dips (to about
+  -0.7 ft) and rises back to normal (2.6) over about 0.2 s. Total about 0.55 s.
+  Seen mantling a ledge **about 6.2 ft above the floor** from a running jump that
+  only peaked 1.8 ft. The highest ledge it takes is not found yet; a 7.25 ft ledge
+  was faced but no mantle onto it is in the log.
+  So the mantle assist can tell "the engine is mantling" by the freeze (vz = hs = 0 in
+  the air) and must stay out of the way then.
+- **R3 climbing:** `Physics.GetClimbingObject` exists (no error), but the probe's read
+  of its result always said "no" (bug: v0.1 read the out-parameter; the return value
+  printed as `(null : 0x0)` while not climbing; check the return value while on a
+  ladder). By motion alone, climbing is clear: in the air, horizontal speed about 0,
+  steady vertical speed up to about **±4.8 ft/s** for seconds (ladder up 23 ft took
+  9.6 s). A climb ends at the top with a mantle (vz 10-13, then the freeze).
+- **R1 jump input:** no script message at all on a jump (the player only got
+  Damage, Slain, Timer, Sim, mode changes). Messages are a dead end for R1.
+- Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
+  the wall).
+
 ## Build order
 
 1. Research R4 → **Part 1** (hit shapes). Quick, independent, you feel it right away.
