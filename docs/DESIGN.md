@@ -59,8 +59,9 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
   Dark enum, untested), horizontal velocity is pushed toward the control velocity, rotated by the player's
   heading, at `[Air] Accel` = 25 ft/s², never past that speed in that direction (momentum kept, no speed gain).
 - Heading: script binding "Facing" (found by its name pointer in the binding table, pattern OBJ_FACING) → object
-  service, vtable +0xA0 (out vec3, obj). Convention (z = heading in degrees; sidestep sign) is confirmed on the
-  ground first: walking with only forward / only sidestep must move along the heading. Until confirmed, nothing.
+  service, vtable +0xA0 (out vec3, obj). Convention seen in game (z = heading in degrees, + sidestep = left) is used from the start; walking on the
+  ground keeps checking it and switches air control off if movement clearly disagrees (v0.14: waited for a
+  ground confirmation first, so the first mid-air moves did nothing; the user noticed).
 - Control block layout (+0x1DC axis on, +0x1E8 speed) checked by the SET_CTL pattern (from MODE_FN).
 
 ### 5. Rope catch (DLL)

@@ -501,12 +501,12 @@ static void airProbe(bool ground, bool climb, bool mantle, double t) {
 // ---------------------------------------------------------------- air control
 // In the air the engine keeps the player's control velocity (walk/run speed along facing / sidestep)
 // but applies nothing. We push the horizontal velocity toward it at Accel ft/s^2, never past that speed.
-// The facing convention (heading in degrees, sidestep sign) is first confirmed on the ground: walking
-// with only forward (or only sidestep) held must move the player the way the facing says. Until then
-// air control does nothing.
+// Facing convention (seen in game, v0.14 tests): script Facing z = heading in degrees, forward = (cos, sin),
+// positive sidestep speed = left (heading + 90). It works from the start; walking on the ground keeps
+// checking it, and if the movement clearly disagrees, air control switches itself off (logged).
 static int gAirControl = 0; static float gAirAccel = 25.0f;
-static int gFwdGood = 0, gFwdBad = 0, gSideGood[2] = {0, 0}, gSideSign = 0;
-static bool gFacingOk = false, gFacingFailed = false;
+static int gAxGood[2] = {0, 0}, gAxBad[2] = {0, 0};
+static bool gFacingOk = true;
 static double gAirPrevT = -1;
 static const int CTL_ON = 0x1DC, CTL_SPD = 0x1E8, M_DYN = 0x154, M_VEL = 0x174;
 static const int PM_SWIM = 2, PM_CLIMB = 3, PM_SLIDE = 5, PM_DEAD = 7;
@@ -527,29 +527,19 @@ static float angDiff(float a, float b) {   // |a-b| wrapped, radians
 }
 
 static void facingCheck(uint8_t *m, int mode) {
-    if (gFacingFailed || (gFacingOk && gSideSign)) return;
-    if (mode == PM_SWIM || mode == PM_CLIMB || mode == PM_SLIDE) return;
+    if (!gFacingOk || mode == PM_SWIM || mode == PM_CLIMB || mode == PM_SLIDE) return;
     int32_t *on = (int32_t *)(m + CTL_ON); float *spd = (float *)(m + CTL_SPD), *v = (float *)(m + M_VEL);
     float hs = sqrtf(v[0] * v[0] + v[1] * v[1]), h;
-    if (hs < 3.0f || !playerHeading(&h)) return;
-    float a = atan2f(v[1], v[0]);
-    const float tol = 0.35f;   // 20 degrees
     // An axis counts only above 0.5 ft/s: a stick held sideways also reports a tiny forward value (drift).
     bool fwd = on[0] && fabsf(spd[0]) > 0.5f, side = on[1] && fabsf(spd[1]) > 0.5f;
-    if (fwd && !side) {
-        float want = spd[0] > 0 ? h : h + 3.14159265f;
-        if (angDiff(a, want) < tol) ++gFwdGood; else ++gFwdBad;
-        if (!gFacingOk && gFwdGood >= 10) { gFacingOk = true; logLine("air control: facing confirmed (forward)"); }
-        if (!gFacingOk && gFwdBad >= 120 && gFwdBad > 4 * gFwdGood) {   // turning while walking gives some misses
-            gFacingFailed = true;
-            logLine("air control: OFF, facing does not match movement (move %.0f deg, facing %.0f deg)", a * 57.3f, h * 57.3f);
-        }
-    } else if (side && !fwd) {
-        float l = spd[1] > 0 ? h + 1.5707963f : h - 1.5707963f;   // +sidestep = left?
-        if (angDiff(a, l) < tol) ++gSideGood[0];
-        else if (angDiff(a, l + 3.14159265f) < tol) ++gSideGood[1];
-        if (!gSideSign && gSideGood[0] >= 10) { gSideSign = 1; logLine("air control: sidestep confirmed (+ = left)"); }
-        if (!gSideSign && gSideGood[1] >= 10) { gSideSign = -1; logLine("air control: sidestep confirmed (+ = right)"); }
+    if (hs < 3.0f || fwd == side || !playerHeading(&h)) return;
+    int ax = fwd ? 0 : 1;
+    float want = fwd ? (spd[0] > 0 ? h : h + 3.14159265f) : (spd[1] > 0 ? h + 1.5707963f : h - 1.5707963f);
+    if (angDiff(atan2f(v[1], v[0]), want) < 0.35f) ++gAxGood[ax]; else ++gAxBad[ax];   // 20 degrees
+    if (gAxBad[ax] >= 120 && gAxBad[ax] > 4 * gAxGood[ax]) {   // turning while walking gives some misses
+        gFacingOk = false;
+        logLine("air control: OFF, %s movement does not match the facing (move %.0f deg, expected %.0f deg)",
+                fwd ? "forward" : "sidestep", atan2f(v[1], v[0]) * 57.3f, want * 57.3f);
     }
 }
 
@@ -563,7 +553,7 @@ static void airControlTick(bool air, double t) {
     if (!air) { facingCheck(m, mode); return; }
     if (!gFacingOk || dt <= 0 || mode == PM_SWIM || mode == PM_CLIMB || mode == PM_SLIDE || mode == PM_DEAD) return;
     int32_t *on = (int32_t *)(m + CTL_ON); float *spd = (float *)(m + CTL_SPD);
-    float f = on[0] ? spd[0] : 0, sd = (on[1] && gSideSign) ? spd[1] * gSideSign : 0;   // sd > 0 = left
+    float f = on[0] ? spd[0] : 0, sd = on[1] ? spd[1] : 0;   // sd > 0 = left
     if (f == 0 && sd == 0) return;
     float h;
     if (!playerHeading(&h)) return;
@@ -943,7 +933,7 @@ static void patchJumpAndRope() {
         } else
             logLine("jump: coyote time %d ms, jump buffer %d ms (jump + jumpblock)%s", gCoyoteMs, gBufferMs, gJumpLog ? ", logging" : "");
     }
-    if (gAirControl) logLine("air control: on, accel %.0f ft/s^2 (waits until walking confirms the facing)", gAirAccel);
+    if (gAirControl) logLine("air control: on, accel %.0f ft/s^2", gAirAccel);
     if (gRopeCatch) logLine("rope catch: on, reach %.1f ft, the rope just left catches again %.1f ft below", gRopeReach, gReCatchDrop);
 }
 
