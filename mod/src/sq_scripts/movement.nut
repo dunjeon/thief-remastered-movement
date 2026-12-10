@@ -24,6 +24,11 @@ const MV_MAX_HOLD = 3000;      // ms: never hold longer than this
 // log says which one each jump used. 0 = "+jump"/"-jump", 1 = "jump 1"/"jump 0".
 const MV_ALTERNATE = 1;
 
+// Test build: 4 s after loading (standing still on the ground), press jump once with each command
+// form, 2.5 s apart, and log whether the player hopped. Tells us if script jump commands work at all.
+const MV_SELFTEST = 1;
+const MV_FORMS = 3;            // 0 "+jump"/"-jump", 1 Command("jump", "1"/"0"), 2 "jump 1"/"jump 0" as one string
+
 class ThiefMovement
 {
 	m_name = "ThiefMovement";
@@ -38,8 +43,13 @@ class ThiefMovement
 	m_grabbed = false;
 	m_grabT = 0;
 	m_releaseT = -100000;
-	m_form = 1;                // flipped before each jump, so the first jump uses form 0
+	m_form = 2;                // (MV_FORMS - 1) advanced before each jump, so the first jump uses form 0
 	m_holdForm = 0;
+	m_testForm = 0;            // self-test: next form to try (MV_FORMS = done)
+	m_testPhase = 0;           // 0 waiting, 1 pressed, 2 watching
+	m_testNext = null;         // time of the next press
+	m_testT = 0;
+	m_testHop = false;
 
 	constructor()
 	{
@@ -75,25 +85,67 @@ class ThiefMovement
 		return pos.z - m_hit.z;
 	}
 
-	function JumpKey(down)
+	function JumpKeyForm(form, down)
 	{
 		try
 		{
-			if (m_holdForm == 0)
+			if (form == 0)
 				Debug.Command(down ? "+jump" : "-jump");
-			else
+			else if (form == 1)
 				Debug.Command("jump", down ? "1" : "0");
+			else
+				Debug.Command(down ? "jump 1" : "jump 0");
 		}
 		catch (e)
 		{
-			print("[ThiefMovement] jump command failed (form " + m_holdForm + "): " + e);
+			print("[ThiefMovement] jump command failed (form " + form + "): " + e);
 		}
+	}
+
+	function JumpKey(down)
+	{
+		JumpKeyForm(m_holdForm, down);
+	}
+
+	// Returns true while the self-test owns the jump key (sticky jump stays off meanwhile).
+	function SelfTest(t, ground, vz, hs)
+	{
+		if (m_testNext == null)
+			m_testNext = t + 4000;
+		if (m_testPhase == 0)
+		{
+			if (t < m_testNext || !ground || hs > 0.3)
+				return false;
+			m_testPhase = 1;
+			m_testT = t;
+			m_testHop = false;
+			print("[ThiefMovement] " + t + " self-test: pressing jump with form " + m_testForm);
+			JumpKeyForm(m_testForm, true);
+			return true;
+		}
+		if (vz > 4.0)
+			m_testHop = true;
+		if (m_testPhase == 1 && t - m_testT >= 200)
+		{
+			JumpKeyForm(m_testForm, false);
+			m_testPhase = 2;
+		}
+		else if (m_testPhase == 2 && t - m_testT >= 900)
+		{
+			print("[ThiefMovement] " + t + " self-test: form " + m_testForm + " -> "
+				+ (m_testHop ? "HOPPED (this form works)" : "no hop (this form does nothing)"));
+			m_testForm++;
+			m_testPhase = 0;
+			m_testNext = t + 2500;
+			m_usedThisJump = true;   // don't treat a test hop as a real jump
+		}
+		return true;
 	}
 
 	function Press(t, vz, hs)
 	{
 		if (MV_ALTERNATE)
-			m_form = 1 - m_form;
+			m_form = (m_form + 1) % MV_FORMS;
 		else
 			m_form = 0;
 		m_holdForm = m_form;
@@ -103,7 +155,7 @@ class ThiefMovement
 		m_usedThisJump = true;
 		JumpKey(true);
 		Log(format("jump seen (vz %.2f, hs %.2f): holding jump with form %d (%s)%s", vz, hs, m_holdForm,
-			m_holdForm == 0 ? "+jump/-jump" : "jump 1/0",
+			m_holdForm == 0 ? "+jump/-jump" : (m_holdForm == 1 ? "jump, 1/0" : "\"jump 1\"/\"jump 0\""),
 			(t - m_releaseT < 400) ? " -- NOTE: only " + (t - m_releaseT) + " ms after the last release (bounce?)" : ""));
 	}
 
@@ -135,6 +187,15 @@ class ThiefMovement
 			m_lastGroundT = t;
 			if (!m_hold)
 				m_usedThisJump = false;
+		}
+
+		if (MV_SELFTEST && m_testForm < MV_FORMS && !m_hold)
+		{
+			if (SelfTest(t, ground, vz, hs))
+			{
+				m_usedThisJump = true;
+				return;
+			}
 		}
 
 		if (!m_hold)
