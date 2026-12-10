@@ -15,7 +15,7 @@ Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIG
 | Air control: steer with the stick/keys in mid-air | `dll/` (winmm.dll) | done |
 | Rope catch: falling past a rope grabs it; let go, drop 6 ft, it catches you again | `dll/` (winmm.dll) | done |
 
-Current: movement.kpf v0.15, winmm.dll v0.14, debug off. Not released yet.
+Current: movement.kpf v0.15, winmm.dll v0.15, debug off. Not released yet.
 
 ## Download & install
 1. Download **Thief-Movement-v<version>.zip** from [Releases](https://github.com/dunjeon/thief-remastered-movement/releases/latest) and unzip it anywhere.
@@ -64,7 +64,7 @@ shipped values back.
 | `[Jump] HeightScale` | 1.25 | jump height multiplier (game: 1.0, about 2.4 ft); also off ladders/ropes |
 | `[Jump] CoyoteMs` | 150 | a jump this many ms after walking off an edge still jumps (0 = off) |
 | `[Jump] BufferMs` | 100 | a jump this many ms before landing jumps on touch-down (0 = off) |
-| `[Air] Control` | 1 | steer in mid-air toward the held direction (0 = off) |
+| `[Air] Control` | 1 | after a jump, steer toward the held direction until you land (not when walking off a ledge, not in water; 0 = off) |
 | `[Air] Accel` | 25 | how fast mid-air steering changes your speed, ft/s per second |
 | `[Rope] Catch` | 1 | 0 turns the rope catch off |
 | `[Rope] CatchReach` | 2.0 | how close (ft) you must fall past a rope to grab it |

@@ -1,7 +1,7 @@
 # Thief Movement — design (current state)
 
 Thief: The Dark Project Remastered. Makes movement and combat more forgiving without adding moves.
-Current: **movement.kpf v0.15** (script) + **winmm.dll v0.14** (DLL). Not released.
+Current: **movement.kpf v0.15** (script) + **winmm.dll v0.15** (DLL). Not released.
 How each part was found and every failed attempt: [HISTORY.md](HISTORY.md).
 
 ## The two pieces
@@ -52,7 +52,7 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
   ladders/ropes, and the DLL's coyote/buffer jumps).
 - User: height feels ok (x1.25). Not checked: fall damage / landing noise from the higher jump.
 
-### 4c. Air control (DLL, v0.14)
+### 4c. Air control (DLL, v0.15)
 - Probe v0.13 (standing jumps, stick forward mid-air): the engine keeps setting the control velocity in the air
   (axis 0 = 11 ft/s with full stick) but horizontal velocity stays 0.00: vanilla has no air control.
 - v0.15 (user): only in a jump, from an accepted jump (ground/ladder/rope/coyote/buffer) until landing, fall included;
@@ -111,7 +111,7 @@ always written. Script debug: `MV_DEBUG` in `movement.nut` (0 in anything releas
 | Coyote / buffer | coyote fired in 4 sessions; buffer confirmed once (66 ms); `jumpblock` binding never seen in a log |
 | Rope catch | one rope, one mission: 5/5, 0/1 (2 ft above the floor), 3/3 let-go re-catches; user: "seems better". Stuck rescue and rope push (v0.11) not yet tested |
 | Higher jump | log: strength 14.00 -> 15.65 applied every session since v0.12, take-off vz 14.5 (was ~12.4); user: "height feels ok" at x1.25. Fall damage / landing noise not checked |
-| Air control | log: forward 11 ft/s, back 5.5, sidestep 7.7 reached mid-air, running jumps keep speed; works from the first jump (v0.14 final); user: "feels pretty good" at Accel 25. Swimming/ladder interaction not tested |
+| Air control | v0.14 log: forward 11 / back 5.5 / sidestep 7.7 ft/s reached, running jumps keep speed, works from the first jump; user: "feels pretty good" (Accel 25). v0.15 log (43 airborne stretches): jumps steer through the fall; walk-offs/drops (engine mode 6 too, but no jump press, vz 0 at take-off) and swimming (mode 2) get none; user: "seems ok now". Ladder catch + air control together not tested |
 | DLL on Windows | never run |
 
 ## Known gaps
