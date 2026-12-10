@@ -1,6 +1,6 @@
 # Thief Movement — design
 
-Status (2026-12-10): Part 1 done (winmm.dll v0.1); Part 2 research (movement probe).
+Status (2026-12-10): Part 1 done (winmm.dll v0.1); Part 2 mantle assist v0.3 in test.
 
 ## Changed game values
 
@@ -307,6 +307,19 @@ reach and jump speed, and patch them in memory at startup.
   No grab; fell 14 ft. A held-jump mantle grabs ledges up to about 6 ft above the feet,
   even while falling (an earlier MANTLE OK grabbed at dz 0 on the way down), so this
   fits "jump was released". Sticky jump would have kept the mantle check alive.
+- **Sticky jump FAILED, dropped (2026-12-10).** Mod v0.1/v0.2: held "jump" by script on
+  every detected jump; the tapped gap jump still missed with all three command forms.
+  Self-test (standing still, press jump by script): `+jump`/`-jump`,
+  `Debug.Command("jump", "1"/"0")` and `Debug.Command("jump 1"/"jump 0")` **never made the
+  player hop** (two sessions). Scripts can't press or hold jump.
+  Established: held jump mantles, tapped jump doesn't (user's tests, and the logs).
+- **Mantle assist v0.3 (mod/, 2026-12-10):** after a real jump (take-off vz ≥ 9 within
+  150 ms of the ground), when moving into a wall (chest or waist ray, 1.6 ft) with a ledge
+  top 1.0-4.5 ft above the feet, a floor 1.1 ft past the wall face, ≥ 3.6 ft headroom
+  there, a clear path up then across, not climbing, and no engine grab for 100 ms:
+  teleport straight up to standing height, then 90 ms later onto the ledge, velocity 0.
+  `Physics.GetClimbingObject` return value works for climbing (probe v0.2 logged
+  `CLIMB START on 183 ladder12`).
 - Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
   the wall).
 

@@ -1,33 +1,29 @@
 // Thief Movement for Thief: The Dark Project Remastered — script part
 //
-// Sticky jump (Part 2, "forgiving mantle"): the engine only mantles while the jump key is HELD, so a
-// tapped jump at a ledge often doesn't mantle. Scripts can't see the jump key, but they can see a
-// jump happen: the player leaves the ground at the jump speed (~12.4 ft/s up). From that moment this
-// script holds jump for the player (console command), so the engine's own mantle check stays on for
-// the whole jump. It lets go just before landing, when the mantle is done, or after a time limit.
-// The engine does the mantle itself, with its own rules and animation.
+// Forgiving mantle (Part 2). The engine only mantles while the jump key is HELD; a tapped jump at a
+// ledge just bumps the wall and drops. Scripts can't press or hold jump (tested: the jump console
+// commands do nothing from a script), so this mantles for the player instead:
+//   - only during a real jump (the player left the ground at jump speed), never a walk-off or fall
+//   - moving into a wall, with a ledge top within reach above the feet and room to stand/crouch on it
+//   - not on a ladder or rope, and only if the engine hasn't grabbed the ledge itself
+// Then the player is lifted onto the ledge in two quick moves (up, then forward). The engine's own
+// mantle also moves the player ~3.4 ft in one frame, so this looks the same.
 //
 // Design and measurements: docs/DESIGN.md in the thief-movement repo.
 
 const MV_DEBUG = 1;
 
-const MV_JUMP_VZ = 9.0;        // leaving the ground faster than this upward = a jump (jumps measured 10.1-12.9)
+const MV_JUMP_VZ = 9.0;        // leaving the ground faster than this upward = a jump (measured 10.1-12.9)
 const MV_GROUND = 3.4;         // floor within this below the player's centre = on the ground (standing ~3.0)
 const MV_FEET = 3.0;           // centre-to-feet distance
 const MV_GROUND_GRACE = 150;   // ms: the jump must start within this of being on the ground
-const MV_LAND_GAP = 0.6;       // falling: let go when the feet are this close to the floor (+ speed lead)...
-const MV_LAND_LEAD = 0.06;     // ...plus this many seconds of fall speed, so jump is up before touch-down
-const MV_AFTER_GRAB = 1500;    // ms: let go this long after the engine grabbed a ledge at the latest
-const MV_MAX_HOLD = 3000;      // ms: never hold longer than this
-
-// Test build: the jump command form isn't known yet, so jumps alternate between two forms and the
-// log says which one each jump used. 0 = "+jump"/"-jump", 1 = "jump 1"/"jump 0".
-const MV_ALTERNATE = 1;
-
-// Test build: 4 s after loading (standing still on the ground), press jump once with each command
-// form, 2.5 s apart, and log whether the player hopped. Tells us if script jump commands work at all.
-const MV_SELFTEST = 1;
-const MV_FORMS = 3;            // 0 "+jump"/"-jump", 1 Command("jump", "1"/"0"), 2 "jump 1"/"jump 0" as one string
+const MV_WALL_REACH = 1.6;     // ft: a wall this close ahead (from the centre, at chest height) counts
+const MV_LEDGE_MIN = 1.0;      // ft above the feet: lower than this is a step, not a ledge
+const MV_LEDGE_MAX = 4.5;      // ft above the feet: highest ledge we lift onto (the engine takes ~4.4 from a jump)
+const MV_ROOM_CROUCH = 3.6;    // ft of headroom on the ledge needed at least (crouch height)
+const MV_ONTO = 1.1;           // ft past the wall face where the player is put down
+const MV_CONFIRM_MS = 100;     // the ledge must be there this long without an engine grab before we act
+const MV_STEP_MS = 90;         // time between the "up" and the "forward" move
 
 class ThiefMovement
 {
@@ -36,26 +32,24 @@ class ThiefMovement
 	m_hit = null;
 	m_hitObj = null;
 	m_vel = null;
+	m_climbObj = null;
+	m_climbApi = true;
 	m_lastGroundT = -100000;
-	m_hold = false;
-	m_holdT = 0;
-	m_usedThisJump = false;
-	m_grabbed = false;
-	m_grabT = 0;
-	m_releaseT = -100000;
-	m_form = 2;                // (MV_FORMS - 1) advanced before each jump, so the first jump uses form 0
-	m_holdForm = 0;
-	m_testForm = 0;            // self-test: next form to try (MV_FORMS = done)
-	m_testPhase = 0;           // 0 waiting, 1 pressed, 2 watching
-	m_testNext = null;         // time of the next press
-	m_testT = 0;
-	m_testHop = false;
+	m_wasGround = true;
+	m_jumped = false;          // this airtime started with a jump
+	m_done = false;            // already assisted (or the engine grabbed) this airtime
+	m_seenT = -1;              // when the current ledge was first seen (for MV_CONFIRM_MS)
+	m_dirX = 1.0;              // last real movement direction (kept when the wall stops us)
+	m_dirY = 0.0;
+	m_stepT = -1;              // pending forward move: time and destination
+	m_dest = null;
 
 	constructor()
 	{
 		m_hit = vector();
 		m_hitObj = object();
 		m_vel = vector();
+		m_climbObj = object();
 	}
 
 	function Log(s)
@@ -75,99 +69,78 @@ class ThiefMovement
 		return Object.Named("Player");
 	}
 
-	// Distance from the player's centre down to the floor, or null.
-	function FloorBelow(pos)
+	// First hit along from -> to: distance (hit point in m_hit), or null.
+	function Ray(from, to)
 	{
-		local to = vector(pos.x, pos.y, pos.z - 12.0);
 		m_hit = vector(to.x, to.y, to.z);
-		if (Engine.ObjRaycast(pos, to, m_hit, m_hitObj, 0, 1, m_player, 0) == 0)
+		if (Engine.ObjRaycast(from, to, m_hit, m_hitObj, 0, 1, m_player, 0) == 0)
 			return null;
-		return pos.z - m_hit.z;
+		local dx = m_hit.x - from.x, dy = m_hit.y - from.y, dz = m_hit.z - from.z;
+		return sqrt(dx * dx + dy * dy + dz * dz);
 	}
 
-	function JumpKeyForm(form, down)
+	// On a ladder or rope? (Physics.GetClimbingObject returns the climbed object; probe-tested.)
+	function Climbing()
 	{
+		if (!m_climbApi)
+			return false;
 		try
 		{
-			if (form == 0)
-				Debug.Command(down ? "+jump" : "-jump");
-			else if (form == 1)
-				Debug.Command("jump", down ? "1" : "0");
-			else
-				Debug.Command(down ? "jump 1" : "jump 0");
+			local r = Physics.GetClimbingObject(m_player, m_climbObj);
+			local id = 0;
+			try { id = r.tointeger(); } catch (e) { try { id = m_climbObj.tointeger(); } catch (e2) { id = 0; } }
+			return id != 0;
 		}
 		catch (e)
 		{
-			print("[ThiefMovement] jump command failed (form " + form + "): " + e);
+			m_climbApi = false;
+			print("[ThiefMovement] Physics.GetClimbingObject not available: " + e);
+			return false;
 		}
 	}
 
-	function JumpKey(down)
+	// Is there a ledge we can put the player on, along (dx, dy)? Returns a table with the destination
+	// centre, or null.
+	function FindLedge(pos, feetZ, dx, dy)
 	{
-		JumpKeyForm(m_holdForm, down);
-	}
-
-	// Returns true while the self-test owns the jump key (sticky jump stays off meanwhile).
-	function SelfTest(t, ground, vz, hs)
-	{
-		if (m_testNext == null)
-			m_testNext = t + 4000;
-		if (m_testPhase == 0)
+		// Wall ahead at chest height or at the waist (low ledges only meet the legs); take the nearer.
+		local wall = null;
+		foreach (oz in [0.5, -1.2])
 		{
-			if (t < m_testNext || !ground || hs > 0.3)
-				return false;
-			m_testPhase = 1;
-			m_testT = t;
-			m_testHop = false;
-			print("[ThiefMovement] " + t + " self-test: pressing jump with form " + m_testForm);
-			JumpKeyForm(m_testForm, true);
-			return true;
+			local from = vector(pos.x, pos.y, pos.z + oz);
+			local w = Ray(from, vector(from.x + dx * MV_WALL_REACH, from.y + dy * MV_WALL_REACH, from.z));
+			if (w != null && (wall == null || w < wall))
+				wall = w;
 		}
-		if (vz > 4.0)
-			m_testHop = true;
-		if (m_testPhase == 1 && t - m_testT >= 200)
-		{
-			JumpKeyForm(m_testForm, false);
-			m_testPhase = 2;
-		}
-		else if (m_testPhase == 2 && t - m_testT >= 900)
-		{
-			print("[ThiefMovement] " + t + " self-test: form " + m_testForm + " -> "
-				+ (m_testHop ? "HOPPED (this form works)" : "no hop (this form does nothing)"));
-			m_testForm++;
-			m_testPhase = 0;
-			m_testNext = t + 2500;
-			m_usedThisJump = true;   // don't treat a test hop as a real jump
-		}
-		return true;
-	}
-
-	function Press(t, vz, hs)
-	{
-		if (MV_ALTERNATE)
-			m_form = (m_form + 1) % MV_FORMS;
-		else
-			m_form = 0;
-		m_holdForm = m_form;
-		m_hold = true;
-		m_holdT = t;
-		m_grabbed = false;
-		m_usedThisJump = true;
-		JumpKey(true);
-		Log(format("jump seen (vz %.2f, hs %.2f): holding jump with form %d (%s)%s", vz, hs, m_holdForm,
-			m_holdForm == 0 ? "+jump/-jump" : (m_holdForm == 1 ? "jump, 1/0" : "\"jump 1\"/\"jump 0\""),
-			(t - m_releaseT < 400) ? " -- NOTE: only " + (t - m_releaseT) + " ms after the last release (bounce?)" : ""));
-	}
-
-	function Release(why)
-	{
-		if (!m_hold)
-			return;
-		JumpKey(false);
-		m_hold = false;
-		m_releaseT = Engine.SimTime();
-		Log("let go of jump (" + why + ") after " + (m_releaseT - m_holdT) + " ms, form " + m_holdForm
-			+ (m_grabbed ? ", engine MANTLED" : ", no mantle"));
+		if (wall == null)
+			return null;
+		// Ledge top: look down just past the wall face, from above the highest ledge we take.
+		local ax = pos.x + dx * (wall + 0.5), ay = pos.y + dy * (wall + 0.5);
+		local start = feetZ + MV_LEDGE_MAX + 0.6;
+		local d = Ray(vector(ax, ay, start), vector(ax, ay, feetZ));
+		if (d == null || d < 0.05)
+			return null;               // no top in range, or the wall goes higher (ray started inside it)
+		local topZ = start - d;
+		local h = topZ - feetZ;
+		if (h < MV_LEDGE_MIN || h > MV_LEDGE_MAX)
+			return null;
+		// Where the player will stand: a bit further in, on the ledge's surface.
+		local ox = pos.x + dx * (wall + MV_ONTO), oy = pos.y + dy * (wall + MV_ONTO);
+		local floorThere = Ray(vector(ox, oy, topZ + 0.5), vector(ox, oy, topZ - 0.5));
+		if (floorThere == null)
+			return null;               // the top is too narrow (nothing to stand on further in)
+		local standZ = topZ + 0.5 - floorThere;
+		local room = Ray(vector(ox, oy, standZ + 0.1), vector(ox, oy, standZ + 6.5));
+		if (room != null && room < MV_ROOM_CROUCH)
+			return null;
+		local dest = vector(ox, oy, standZ + MV_FEET + 0.05);
+		// The path: straight up from here to that height, then across onto the ledge, both clear.
+		local up = vector(pos.x, pos.y, dest.z);
+		if (Ray(pos, up) != null)
+			return null;
+		if (Ray(up, dest) != null)
+			return null;
+		return { dest = dest, h = h, wall = wall, room = room };
 	}
 
 	function OnFrameUpdate(deltaTime = 0.0)
@@ -176,50 +149,98 @@ class ThiefMovement
 		if (!m_player)
 			return;
 		local t = Engine.SimTime();
+
+		// Second half of an assist: move onto the ledge.
+		if (m_stepT >= 0)
+		{
+			if (t - m_stepT >= MV_STEP_MS)
+			{
+				Object.Teleport(m_player, m_dest, Object.Facing(m_player));
+				Physics.SetVelocity(m_player, vector(0, 0, 0));
+				m_stepT = -1;
+				Log("assist: onto the ledge");
+			}
+			return;
+		}
+
 		local pos = Object.Position(m_player);
 		Physics.GetVelocity(m_player, m_vel);
 		local vz = m_vel.z;
 		local hs = sqrt(m_vel.x * m_vel.x + m_vel.y * m_vel.y);
-		local floor = FloorBelow(pos);
+		local floor = Ray(pos, vector(pos.x, pos.y, pos.z - 8.0));
 		local ground = floor != null && floor < MV_GROUND;
+		if (hs > 2.0)
+		{
+			m_dirX = m_vel.x / hs;
+			m_dirY = m_vel.y / hs;
+		}
+
 		if (ground)
 		{
 			m_lastGroundT = t;
-			if (!m_hold)
-				m_usedThisJump = false;
+			m_wasGround = true;
+			m_jumped = false;
+			m_done = false;
+			m_seenT = -1;
+			return;
 		}
-
-		if (MV_SELFTEST && m_testForm < MV_FORMS && !m_hold)
+		if (m_wasGround)
 		{
-			if (SelfTest(t, ground, vz, hs))
+			m_wasGround = false;
+			m_jumped = vz >= MV_JUMP_VZ && t - m_lastGroundT <= MV_GROUND_GRACE;
+			if (hs <= 2.0)
 			{
-				m_usedThisJump = true;
-				return;
+				// Standing jump: no movement direction yet, use where the player faces.
+				try
+				{
+					local hd = Camera.GetFacing().z * PI / 180.0;
+					m_dirX = cos(hd);
+					m_dirY = sin(hd);
+				}
+				catch (e) {}
 			}
+			if (m_jumped)
+				Log(format("jump (vz %.2f, hs %.2f): watching for a ledge", vz, hs));
 		}
-
-		if (!m_hold)
+		if (!m_jumped || m_done)
+			return;
+		if (fabs(vz) < 0.01 && hs < 0.01)
 		{
-			if (!ground && !m_usedThisJump && vz >= MV_JUMP_VZ && t - m_lastGroundT <= MV_GROUND_GRACE)
-				Press(t, vz, hs);
+			m_done = true;             // the engine grabbed the ledge itself: leave it alone
+			Log("engine grabbed the ledge itself");
+			return;
+		}
+		if (Climbing())
+		{
+			m_done = true;
+			Log("on a ladder/rope: no assist this jump");
 			return;
 		}
 
-		// Holding.
-		if (!ground && !m_grabbed && fabs(vz) < 0.01 && hs < 0.01)
+		local feetZ = pos.z - MV_FEET;
+		local found = FindLedge(pos, feetZ, m_dirX, m_dirY);
+		if (found == null)
 		{
-			m_grabbed = true;
-			m_grabT = t;
-			Log("engine grabbed a ledge");
+			m_seenT = -1;
+			return;
 		}
-		if (ground)
-			Release(m_grabbed ? "mantle done, on the ledge" : "landed");
-		else if (!m_grabbed && vz < 0.0 && floor != null && floor - MV_FEET < MV_LAND_GAP + (-vz) * MV_LAND_LEAD)
-			Release("about to land");
-		else if (m_grabbed && t - m_grabT > MV_AFTER_GRAB)
-			Release("time limit after grab");
-		else if (t - m_holdT > MV_MAX_HOLD)
-			Release("time limit");
+		if (m_seenT < 0)
+		{
+			m_seenT = t;
+			Log(format("ledge %.2f ft above the feet, wall %.2f, room %s: waiting %d ms for the engine",
+				found.h, found.wall, found.room == null ? "6+" : format("%.2f", found.room), MV_CONFIRM_MS));
+			return;
+		}
+		if (t - m_seenT < MV_CONFIRM_MS)
+			return;
+
+		// Assist: straight up to standing height over the ledge, then (next step) onto it.
+		m_done = true;
+		m_dest = found.dest;
+		Object.Teleport(m_player, vector(pos.x, pos.y, m_dest.z), Object.Facing(m_player));
+		Physics.SetVelocity(m_player, vector(0, 0, 0));
+		m_stepT = t;
+		Log(format("assist: lifting %.2f ft (ledge %.2f above the feet, vz was %.2f)", m_dest.z - pos.z, found.h, vz));
 	}
 }
 
@@ -259,11 +280,5 @@ class ThiefMovementPlayer extends SqRootScript
 	function OnBeginScript()
 	{
 		ThiefMovementRegister();
-	}
-
-	// Never leave jump held when the level or game ends.
-	function OnEndScript()
-	{
-		::g_ThiefMovement.Release("scripts ending");
 	}
 }
