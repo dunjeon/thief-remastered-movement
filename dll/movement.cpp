@@ -452,7 +452,7 @@ static void resetJumpState() {
 // Its one call to that check is sent through a 14-byte jump in int3 padding to this wrapper, which
 // reports 1.0 only during our own (coyote/buffer) jumps.
 static volatile bool gForceContact = false;
-static bool gAirRise = false;     // air control: set by an accepted jump; cleared once the player stops rising or lands
+static bool gAirRise = false;     // air control: set by an accepted jump; cleared on landing / grabbing a ladder or rope
 static int64_t hookContact(int obj, float *out) {
     int64_t r = ((ContactFn)E.contactFn)(obj, out);
     if (gForceContact && out) *out = 1.0f;
@@ -502,8 +502,8 @@ static void airProbe(bool ground, bool climb, bool mantle, double t) {
 // ---------------------------------------------------------------- air control
 // In the air the engine keeps the player's control velocity (walk/run speed along facing / sidestep)
 // but applies nothing. We push the horizontal velocity toward it at Accel ft/s^2, never past that speed.
-// Only on the way UP from a real jump (ground, ladder, rope, coyote/buffer): not when falling, not when
-// walking off a ledge, not in water (user, v0.15).
+// Only in a jump: from an accepted jump (ground, ladder, rope, coyote/buffer) until landing, the fall
+// included. Not when walking off a ledge / falling without a jump, not in water (user, v0.15).
 // Facing convention (seen in game, v0.14 tests): script Facing z = heading in degrees, forward = (cos, sin),
 // positive sidestep speed = left (heading + 90). It works from the start; walking on the ground keeps
 // checking it, and if the movement clearly disagrees, air control switches itself off (logged).
@@ -554,8 +554,6 @@ static void airControlTick(bool air, double t) {
     if (!st || !m || !readable(m, 0x210)) return;
     int mode = *(int32_t *)(st + ST_STATE);
     if (!air) { facingCheck(m, mode); if (t - gLastJumpT > JUMP_CONTACT_MS) gAirRise = false; return; }
-    float *vz = (float *)(m + M_VEL) + 2;
-    if (*vz <= 0 && t - gLastJumpT > JUMP_CONTACT_MS) gAirRise = false;   // stopped rising
     if (!gAirRise || !gFacingOk || dt <= 0 || mode == PM_SWIM || mode == PM_CLIMB || mode == PM_SLIDE || mode == PM_DEAD) return;
     int32_t *on = (int32_t *)(m + CTL_ON); float *spd = (float *)(m + CTL_SPD);
     float f = on[0] ? spd[0] : 0, sd = on[1] ? spd[1] : 0;   // sd > 0 = left

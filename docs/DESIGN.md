@@ -55,6 +55,9 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
 ### 4c. Air control (DLL, v0.14)
 - Probe v0.13 (standing jumps, stick forward mid-air): the engine keeps setting the control velocity in the air
   (axis 0 = 11 ft/s with full stick) but horizontal velocity stays 0.00: vanilla has no air control.
+- v0.15 (user): only in a jump, from an accepted jump (ground/ladder/rope/coyote/buffer) until landing, fall included;
+  walking off a ledge = no steering. (Tried "only while rising" first; user chose the whole jump.) Swimming: mode 2
+  confirmed in game (log), air control idle there; the faster swim-hopping is the engine jump's x1.4 horizontal carry.
 - Every frame in the air (not climbing/mantling; player mode not 2/3/5/7, assumed swim/climb/slide/dead from the
   Dark enum, untested), horizontal velocity is pushed toward the control velocity, rotated by the player's
   heading, at `[Air] Accel` = 25 ft/s², never past that speed in that direction (momentum kept, no speed gain).
