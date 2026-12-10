@@ -593,7 +593,10 @@ static void frameTick() {
         if (!gWasGround && t - gLastJumpT > JUMP_CONTACT_MS) gJumpedThisGround = false;   // landed
         gWasGround = true;
         gLastGroundT = t;
-        if (gBufferMs > 0 && t - gPressT <= gBufferMs && !swimming()) {
+        if (gBufferMs > 0 && t - gPressT <= gBufferMs && swimming()) {
+            if (gJumpLog) logLine("jump buffer: skipped, swimming");
+            gPressT = -1e9;
+        } else if (gBufferMs > 0 && t - gPressT <= gBufferMs) {
             if (gJumpLog) logLine("jump buffer: pressed %.0f ms before landing, jumping now", t - gPressT);
             engineJump(t);
         }
@@ -817,7 +820,11 @@ static int64_t onJumpInput(IbCallback orig, const FlagSet &fs, const char *name,
         return r;
     }
     double since = t - gLastGroundT;
-    if (gCoyoteMs > 0 && !gWasGround && !gLeftByJump && since <= gCoyoteMs && !swimming()) {
+    if (gCoyoteMs > 0 && !gWasGround && !gLeftByJump && since <= gCoyoteMs && swimming()) {
+        if (gJumpLog) logLine("coyote: skipped, swimming");
+        return r;
+    }
+    if (gCoyoteMs > 0 && !gWasGround && !gLeftByJump && since <= gCoyoteMs) {
         if (gJumpLog) logLine("coyote: %s pressed %.0f ms after leaving the ground, jumping", name, since);
         engineJump(t);
         gLeftByJump = true;
