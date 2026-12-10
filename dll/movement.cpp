@@ -534,7 +534,9 @@ static void facingCheck(uint8_t *m, int mode) {
     if (hs < 3.0f || !playerHeading(&h)) return;
     float a = atan2f(v[1], v[0]);
     const float tol = 0.35f;   // 20 degrees
-    if (on[0] && !on[1] && spd[0] != 0) {
+    // An axis counts only above 0.5 ft/s: a stick held sideways also reports a tiny forward value (drift).
+    bool fwd = on[0] && fabsf(spd[0]) > 0.5f, side = on[1] && fabsf(spd[1]) > 0.5f;
+    if (fwd && !side) {
         float want = spd[0] > 0 ? h : h + 3.14159265f;
         if (angDiff(a, want) < tol) ++gFwdGood; else ++gFwdBad;
         if (!gFacingOk && gFwdGood >= 10) { gFacingOk = true; logLine("air control: facing confirmed (forward)"); }
@@ -542,7 +544,7 @@ static void facingCheck(uint8_t *m, int mode) {
             gFacingFailed = true;
             logLine("air control: OFF, facing does not match movement (move %.0f deg, facing %.0f deg)", a * 57.3f, h * 57.3f);
         }
-    } else if (on[1] && !on[0] && spd[1] != 0) {
+    } else if (side && !fwd) {
         float l = spd[1] > 0 ? h + 1.5707963f : h - 1.5707963f;   // +sidestep = left?
         if (angDiff(a, l) < tol) ++gSideGood[0];
         else if (angDiff(a, l + 3.14159265f) < tol) ++gSideGood[1];
