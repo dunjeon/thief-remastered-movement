@@ -84,7 +84,7 @@ class ThiefMovement
 	m_catchKind = "";
 	m_catchObjAt = null;       // its position when the catch started (debug: do ropes move?)         // horizontal unit vector from the player into the ladder/rope
 	m_catchTries = 0;          // catches tried this airtime
-	m_skipCatchId = -1;        // the ladder/rope just jumped off: never re-caught until ground or another climb
+	m_skipCatchId = -1;        // the ladder/rope just left: never re-caught until ground or another climb
 	m_scanLogT = -1;           // debug: last "catch scan" line
 	m_climbList = null;        // known ladders/ropes: id -> { kind, size (ladder box) or len (rope) }
 	m_lastCount = -1;          // debug: ladders/ropes known at the last "pass done" line
@@ -611,7 +611,7 @@ class ThiefMovement
 			}
 			if (m_jumped)
 				Log(format("jump%s (vz %.2f, hs %.2f): watching for a ledge", fromClimb ? " off a ladder/rope" : "", vz, hs));
-			if (fromClimb && m_jumped)
+			if (fromClimb)                   // jumped off or let go: not caught by that one again until the ground
 				m_skipCatchId = m_lastClimbId;   // m_climbId is already 0 here
 			if (fromClimb)
 				m_noCatchUntil = t + (m_jumped ? MV_CATCH_JUMPOFF_MS : MV_CATCH_DROP_MS);

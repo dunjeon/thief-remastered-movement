@@ -501,6 +501,15 @@ grab; most catches on the 3rd try); the no-re-catch rule had a bug (climb id alr
 model +0xC4/+0xDC, attach 0x1404E7180(model, 0), player state -> climbing) when falling (> 2 ft/s)
 within `[Rope] CatchReach` (2.0 ft) of the rope line at the player's height; not within 300 ms of
 leaving a climb, never the rope just jumped off (until ground). The script no longer catches ropes.
+**DLL v0.6 test (2026-12-10):** start-up search found everything in 3 ms; spheres, coyote/buffer, rope
+catch all on; 5/5 rope attaches -> climbing; jump-off after an attach was normal. Problems: (1) letting go
+at the top was re-caught 300 ms later, 3 times (couldn't get off); (2) after a jump-off the player came
+down ON the rope (0.36 ft from its line) and rested there for 15 s: not ground, not climbing, not
+mantling, sinking ~0.1 ft/s while pushing the rope aside; jump presses = "in the air". Cause unknown
+(engine or leftover from the earlier attach).
+-> **DLL v0.7 + mod v0.13 (test):** the rope/ladder just left (jump OR let go) is never re-caught until
+the ground; "stuck" rescue: airborne, |vz| < 1 ft/s for 400 ms, within reach of a rope -> attach (any
+rope, even the one just left).
 Earlier: **mod v0.11 (test):** rope stand-off 0.9 -> 1.6 ft (push makes a new touch, like ladders at 1.3 from
 the face); after a JUMP off a ladder/rope that same object is never re-caught until ground or another
 climb (a drop/let-go still is, after 300 ms).
