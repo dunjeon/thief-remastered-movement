@@ -23,7 +23,7 @@ const MV_FEET = 3.0;           // centre-to-feet distance
 const MV_GROUND_GRACE = 150;   // ms: the jump must start within this of being on the ground
 const MV_WALL_REACH = 1.6;     // ft: a wall this close ahead (from the centre, at chest height) counts
 const MV_LEDGE_MIN = 1.0;      // ft above the feet: lower than this is a step, not a ledge
-const MV_LEDGE_MAX = 5.0;      // ft above the feet: highest ledge we lift onto (engine ~4.4 at a jump peak, + fall during the wait)
+const MV_LEDGE_MAX = 5.6;      // ft above the feet: highest ledge we lift onto (engine held-jump grab seen at 5.52 with HeightScale 1.10)
 const MV_ROOM_CROUCH = 3.6;    // ft of headroom on the ledge needed at least (crouch height)
 const MV_ONTO = 1.1;           // ft past the wall face where the player is put down
 const MV_CONFIRM_MS = 50;      // wait this long after first seeing the ledge for an engine grab (held jump grabs at once)
@@ -60,6 +60,7 @@ class ThiefMovement
 	m_seenT = -1;              // when the current ledge was first seen (for MV_CONFIRM_MS)
 	m_seen = null;             // that first sighting (kept even if a later check fails: we're falling past it)
 	m_why = "";                // why FindLedge last said no (debug)
+	m_whyLogged = "";          // debug: last reason written to the log
 	m_dirX = 1.0;              // last real movement direction (kept when the wall stops us)
 	m_dirY = 0.0;
 	m_stepT = -1;              // assist in progress: start time (-1 = none)
@@ -478,6 +479,8 @@ class ThiefMovement
 
 		if (ground)
 		{
+			if (MV_DEBUG && m_jumped && !m_done && m_seen == null)
+				Log("landed, no ledge seen this jump; last check: " + m_why);
 			m_catchTries = 0;
 			m_lastGroundT = t;
 			m_wasGround = true;
@@ -520,6 +523,7 @@ class ThiefMovement
 				}
 				catch (e) {}
 			}
+			m_whyLogged = "";
 			if (m_jumped)
 				Log(format("jump%s (vz %.2f, hs %.2f): watching for a ledge", fromClimb ? " off a ladder/rope" : "", vz, hs));
 			if (fromClimb)
@@ -566,7 +570,14 @@ class ThiefMovement
 		if (m_seen == null)
 		{
 			if (found == null)
+			{
+				if (MV_DEBUG && m_why != m_whyLogged)
+				{
+					m_whyLogged = m_why;
+					Log(format("ledge check (z %.2f, vz %.2f, dir %.2f %.2f): %s", pos.z, vz, m_dirX, m_dirY, m_why));
+				}
 				return;
+			}
 			m_seen = found;
 			m_seenT = t;
 			Log(format("ledge %.2f ft above the feet, wall %.2f, room %s, vz %.2f: waiting %d ms for the engine",

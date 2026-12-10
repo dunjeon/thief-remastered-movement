@@ -1,7 +1,7 @@
 # Thief Movement — design (current state)
 
 Thief: The Dark Project Remastered. Makes movement and combat more forgiving without adding moves.
-Current: **release v0.18** = **movement.kpf v0.18** (script, code unchanged since v0.15) + **winmm.dll v0.18** (DLL).
+Current: **release v0.19** = **movement.kpf v0.19** (script) + **winmm.dll v0.19** (DLL).
 How each part was found and every failed attempt: [HISTORY.md](HISTORY.md).
 
 ## The two pieces
@@ -19,7 +19,7 @@ them from a script crashed the game), and could not make rope catches reliable.
 ### 1. Forgiving mantle (script)
 The engine mantles only while jump is HELD; a tapped jump at a ledge bumps the wall and drops.
 - Only after a real jump (left the ground or a ladder/rope at > 9 ft/s up within 150 ms).
-- Moving into a wall (1.6 ft ahead), a ledge top 1.0–5.0 ft above the feet, 3.6 ft headroom, floor 1.1 ft past the wall face.
+- Moving into a wall (1.6 ft ahead), a ledge top 1.0–5.6 ft above the feet (v0.19; was 5.0: with the x1.10 jump a ledge the engine grabs on a held jump at 5.2–5.5 ft was refused on a tap), 3.6 ft headroom, floor 1.1 ft past the wall face.
 - Waits 50 ms (200 ms after a jump off a ladder/rope) for the engine's own mantle; only if that doesn't happen:
   lifts the player (200 ms ease-out), moves onto the ledge (120 ms), holds still 250 ms.
 - Engine does: the normal held-jump mantle. Script does: the lift (teleports, smoothed).
@@ -44,13 +44,13 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
   full contact only during these jumps.
 
 ### 4b. Higher jump (DLL, v0.12)
-- Jump height x**1.25** (`[Jump] HeightScale`, 1.0–2.0). Game: strength 14.0 (take-off vz ~12.4 ft/s measured,
-  gravity 32 → ~2.4 ft); x1.25 height = strength x sqrt(1.25) = 15.65 (~13.8 ft/s, ~3.0 ft).
+- Jump height x**1.10** (`[Jump] HeightScale`, 1.0–2.0; v0.12–v0.18 shipped x1.25). Game: strength 14.0 (take-off vz ~12.4 ft/s measured,
+  gravity 32 → ~2.4 ft); x1.10 height = strength x sqrt(1.10) = 14.68 (~2.6 ft); x1.25 was 15.65 (~3.0 ft).
 - The `jump` and `jumpblock` callbacks load the strength with `movss xmm1,[rip+d]` from a SHARED .rdata
   constant (14.0, other code may use it: not written). Both displacements are re-pointed at our own float in
   an int3 gap. The jump function has no other callers, so only player jumps change (incl. jumping off
   ladders/ropes, and the DLL's coyote/buffer jumps).
-- User: height feels ok (x1.25). Not checked: fall damage / landing noise from the higher jump.
+- User: height feels ok (x1.25); later compared x1.0 and x1.10 in game and chose x1.10 (v0.19). Not checked: fall damage / landing noise from the higher jump.
 
 ### 4c. Air control (DLL, v0.15)
 - Probe v0.13 (standing jumps, stick forward mid-air): the engine keeps setting the control velocity in the air
@@ -118,6 +118,7 @@ always written. Script debug: `MV_DEBUG` in `movement.nut` (0 in anything releas
 | Air control | v0.14 log: forward 11 / back 5.5 / sidestep 7.7 ft/s reached, running jumps keep speed, works from the first jump; user: "feels pretty good" (Accel 25). v0.15 log (43 airborne stretches): jumps steer through the fall; walk-offs/drops (engine mode 6 too, but no jump press, vz 0 at take-off) and swimming (mode 2) get none; user: "seems ok now". Ladder catch + air control after a jump: user tested, "ok" (debug log was off, no log evidence) |
 | Sweep fixes (v0.16 DLL) | swim test: 8 coyote/buffer jumps skipped while swimming, top swim speed 9.2 ft/s (was 19.9 with spam-jumping); coyote + buffer still fired on land; user: "feels good". Air control with CoyoteMs=0 + BufferMs=0: tested, steering 0 -> 3.8..10 ft/s in 5 jumps. Load-mid-air reset: not tested (user: non-issue) |
 | Kill switch fix (v0.18 DLL) | v0.17 log: air control switched off 28 s into a new game (sidestep 26 degrees off, a slanted wall). v0.18 log: new game, sidestepping along walls, no switch-off; user: "that worked". |
+| Mantle limit 5.6 ft (v0.19) | x1.10 jump, debug log: standing jumps steered into a wall the engine mantles on a held jump (grabbed at 5.17 / 5.52 ft) were refused on a tap at 5.1-5.5 ft ("ledge ... above the feet (allowed 1.0-5.0)"). With 5.6: 4 assists at 5.10-5.50 ft, including a standing jump + air control; user: "it works well". |
 | DLL on Windows | never run |
 
 ## Known gaps
