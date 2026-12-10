@@ -164,6 +164,11 @@ static const uintptr_t RVA_STRENGTH = 0xDACBB8;          // 14.0f
 static const uintptr_t RVA_PLAYER_ID = 0xF71EB78, RVA_PLAYER_STATE = 0xF71EB80, RVA_INPUT_OFF = 0xF722930;
 static const uintptr_t RVA_PHYS_TABLE = 0x19D10BC;       // hash table the contact checks look the player up in
 static const uintptr_t RVA_POLL_IAT = 0xBF67C0;          // exe import slot of SDL3!SDL_PollEvent
+// The jump function first asks how much the player touches the ground (0..1, out-param) and does
+// nothing below 0.5 (and scales the jump by it). Mid-air that is 0, so a coyote call needs it forced:
+// its one call to that check (E8 rel32 at RVA_CONTACT_CALL) is sent through a 14-byte jump in an
+// int3 gap of the exe (RVA_CAVE) to our wrapper, which reports 1.0 only during our own jumps.
+static const uintptr_t RVA_CONTACT_FN = 0x5191E0, RVA_CONTACT_CALL = 0x519B32, RVA_CAVE = 0x497932;
 struct FlagSet { uintptr_t terrain, object, climb, mantle; };
 static const FlagSet JUMP_FLAGS = {0x19C4ED8, 0x19C4F68, 0x19C4FF8, 0x19C5088};
 static const FlagSet JUMPBLOCK_FLAGS = {0x19C3208, 0x19C3298, 0x19C3328, 0x19C33B8};
@@ -173,6 +178,7 @@ typedef int64_t (*IbCallback)(void *, const char *, void *, void *);
 typedef void (*FlagsFn)();
 typedef void (*JumpFn)(int, float);
 typedef bool (*PollFn)(void *);
+typedef int64_t (*ContactFn)(int, float *);
 
 static uint8_t *gBase;
 static IbCallback gOrigJump, gOrigJumpBlock;
@@ -189,7 +195,7 @@ static const RipCheck RIP_CHECKS[] = {
     {0x4474B3,2,7,0x19C3208}, {0x4474BC,2,7,0x19C3298}, {0x4474C5,2,7,0x19C3328}, {0x4474CE,2,7,0x19C33B8},
     {0x4474D7,4,8,RVA_STRENGTH}, {0x4474DF,1,5,RVA_JUMP_FN}, {0x4474A8,3,7,RVA_PLAYER_STATE},
     {0x496326,2,6,RVA_PLAYER_ID}, {0x496337,2,6,0x19C4ED8}, {0x49634E,3,7,RVA_PHYS_TABLE},
-    {0x519AE1,3,7,RVA_PLAYER_ID},
+    {0x519AE1,3,7,RVA_PLAYER_ID}, {RVA_CONTACT_CALL,1,5,RVA_CONTACT_FN},
 };
 
 static bool jumpCodeLooksRight(const char **why) {
@@ -215,6 +221,8 @@ static bool jumpCodeLooksRight(const char **why) {
     if (memcmp(gBase + 0x4978C8, held, 4) || memcmp(gBase + 0x4474AF, held, 4) || memcmp(gBase + RVA_JUMP_FN, jumpFn, 10)) {
         *why = "engine jump code differs"; return false;
     }
+    for (int i = 0; i < 14; ++i)
+        if (gBase[RVA_CAVE + i] != 0xCC) { *why = "code gap for the contact detour is not free"; return false; }
     float st; memcpy(&st, gBase + RVA_STRENGTH, 4);
     if (!same(st, 14.0f)) { *why = "jump strength is not 14"; return false; }
     gStrength = st;
@@ -253,8 +261,17 @@ static void resetJumpState() {
     gLastGroundT = gLastJumpT = gPressT = -1e9;
 }
 
+static volatile bool gForceContact = false;
+static int64_t hookContact(int obj, float *out) {
+    int64_t r = ((ContactFn)(gBase + RVA_CONTACT_FN))(obj, out);
+    if (gForceContact && out) *out = 1.0f;
+    return r;
+}
+
 static void engineJump(double t) {
+    gForceContact = true;
     ((JumpFn)(gBase + RVA_JUMP_FN))(0, gStrength);
+    gForceContact = false;
     gLastJumpT = t; gJumpedThisGround = true; gPressT = -1e9;
 }
 
@@ -329,6 +346,25 @@ static bool writePtr(uint8_t *at, void *val) {
     return true;
 }
 
+// Send the jump function's contact check through the int3 gap to hookContact.
+static bool patchContactCall() {
+    uint8_t *cave = gBase + RVA_CAVE, *call = gBase + RVA_CONTACT_CALL;
+    DWORD old;
+    if (!VirtualProtect(cave, 14, PAGE_EXECUTE_READWRITE, &old)) return false;
+    uint8_t jmp[14] = {0xFF, 0x25, 0, 0, 0, 0};          // jmp [rip+0]; dq hookContact
+    void *target = (void *)hookContact;
+    memcpy(jmp + 6, &target, 8);
+    memcpy(cave, jmp, 14);
+    VirtualProtect(cave, 14, old, &old);
+    if (!VirtualProtect(call, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+    int32_t rel = (int32_t)(RVA_CAVE - (RVA_CONTACT_CALL + 5));
+    memcpy(call + 1, &rel, 4);
+    VirtualProtect(call, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), cave, 14);
+    FlushInstructionCache(GetCurrentProcess(), call, 5);
+    return true;
+}
+
 static void patchJump() {
     gBase = (uint8_t *)GetModuleHandleA(nullptr);
     float cm = iniFloat("Jump", "CoyoteMs", 150), bm = iniFloat("Jump", "BufferMs", 100);
@@ -342,6 +378,7 @@ static void patchJump() {
     void *poll = sdl ? (void *)GetProcAddress(sdl, "SDL_PollEvent") : nullptr;
     void *slot = *(void **)(gBase + RVA_POLL_IAT);
     if (!poll || slot != poll) { logLine("jump: NOT patched, SDL_PollEvent import slot not as expected"); return; }
+    if (!patchContactCall()) { logLine("jump: NOT patched, can't write the contact detour"); return; }
     gOrigPoll = (PollFn)poll;
     gOrigJump = (IbCallback)(gBase + RVA_JUMP_CB);
     gOrigJumpBlock = (IbCallback)(gBase + RVA_JUMPBLOCK_CB);

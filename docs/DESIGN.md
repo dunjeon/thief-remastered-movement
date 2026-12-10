@@ -405,6 +405,13 @@ the callback set the held byte (we clear it first and restore it otherwise, e.g.
 Ground contact within 250 ms of a jump counts as the take-off. ini `[Jump] CoyoteMs=150
 BufferMs=100 Log=1`.
 
+**v0.2 test 1:** hooks fired (coyote at 50 and 100 ms, buffer once) but no coyote jump happened:
+the jump function 0x140519AD0 calls 0x1405191E0(player, float *contact) and returns early if
+contact <= 0.5 (mid-air = 0); it also scales the jump velocity by contact (<= 1.0). Fix (same v0.2):
+its call at 0x140519B32 goes through a 14-byte `jmp [rip]` in the int3 gap at 0x140497932 to a DLL
+wrapper that reports contact 1.0 only while the DLL makes its own jump. The jump itself removes
+the vertical velocity and sets the take-off speed, so a coyote jump from a fall is a full jump.
+
 Side note: the native jump-held byte (+0x4B) would also allow a native "sticky jump" for
 mantling. Not needed now: Part 2 is done in script.
 
