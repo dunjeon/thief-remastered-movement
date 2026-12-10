@@ -70,6 +70,7 @@ class ThiefMovement
 	m_catchTo = null;
 	m_catchFace = null;
 	m_catchTries = 0;          // catches tried this airtime
+	m_scanLogT = -1;           // debug: last "catch scan" line
 
 	constructor()
 	{
@@ -134,37 +135,48 @@ class ThiefMovement
 		return 0;
 	}
 
-	// "ladder" (box with climbable sides), "rope", or false.
+	// "ladder" (box with climbable sides), "rope", or false. Debug log says what each test returned.
 	function ClimbKind(id)
 	{
 		if (id <= 0)
 			return false;
 		if (id in m_climbable)
 			return m_climbable[id];
-		local kind = false;
-		try
-		{
-			if (Property.Possessed(id, "PhysRope"))
-				kind = "rope";
-		}
-		catch (e) {}
-		if (!kind)
+		local kind = false, notes = "";
+		// Archetypes: stock ladders inherit "climbable"; ropes/vines carry PhysRope on the archetype.
+		foreach (arch in ["climbable", "PlacedRope", "RopeArrowRope"])
 		{
 			try
 			{
-				local sides = Property.Get(id, "PhysAttr", "Climbable Sides");
-				if (sides != null && sides.tointeger() != 0)
-					kind = "ladder";
+				local a = Object.Named(arch);
+				local r = a != 0 && Object.InheritsFrom(id, a);
+				notes += format(" inherits %s=%s", arch, r ? "yes" : "no");
+				if (r && !kind)
+					kind = arch == "climbable" ? "ladder" : "rope";
 			}
-			catch (e) {}
+			catch (e) { notes += " inherits " + arch + " error: " + e.tostring(); }
 		}
-		m_climbable[id] <- kind;
-		if (kind)
+		try
 		{
-			local nm = "";
-			try { nm = Object.GetName(id) + ""; } catch (e) {}
-			Log(format("object %d (%s) is a %s", id, nm, kind));
+			local r = Property.Possessed(id, "PhysRope");
+			notes += " PhysRope=" + (r ? "yes" : "no");
+			if (r && !kind)
+				kind = "rope";
 		}
+		catch (e) { notes += " PhysRope error: " + e.tostring(); }
+		try
+		{
+			local sides = Property.Get(id, "PhysAttr", "Climbable Sides");
+			notes += " sides=" + (sides == null ? "null" : sides.tostring());
+			if (!kind && sides != null && sides.tointeger() != 0)
+				kind = "ladder";
+		}
+		catch (e) { notes += " sides error: " + e.tostring(); }
+		m_climbable[id] <- kind;
+		local nm = "";
+		try { nm = Object.GetName(id) + ""; } catch (e) {}
+		try { nm += " / " + Object.GetName(Object.Archetype(id)); } catch (e) {}
+		Log(format("object %d (%s): %s |%s", id, nm, kind ? kind : "not climbable", notes));
 		return kind;
 	}
 
@@ -408,6 +420,11 @@ class ThiefMovement
 		// Falling next to a ladder or rope: ease against it (not during a ledge assist / sighting).
 		if (vz < MV_CATCH_FALL_VZ && t >= m_noCatchUntil && m_seen == null && m_catchTries < 3)
 		{
+			if (m_scanLogT < 0 || t - m_scanLogT > 500)
+			{
+				m_scanLogT = t;
+				Log(format("catch scan: falling vz %.2f", vz));
+			}
 			local c = FindClimbable(pos);
 			if (c != null)
 			{
