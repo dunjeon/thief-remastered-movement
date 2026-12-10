@@ -519,6 +519,14 @@ handler (rope touching an object -> try-grab(other); generic first-touch). The D
 calls to the try-grab (found via the jump-function pattern), skips the jump function's, requires
 `mov ecx,[reg+0x18]` before each, and routes them through `hookTouchGrab`: refuses the player's grab while
 not climbing and within 2.5 ft of the rope just left (until the ground). Climbing clears the block.
+**v0.8 test / course correction (2026-12-10):** user felt v0.7/v0.8 regressed: letting go no longer let
+them "fall a good bit and maybe catch it again". The no-re-catch rules (jump-off, let-go, engine-grab
+block) and the ladder change were never asked for; they came from my reading of logs. GOAL (user's
+words): "if the user is falling and the object is close they should just stick".
+**DLL v0.9 + mod v0.14 (test):** one rule: falling within CatchReach (2 ft) of a rope -> attach; the rope
+just left (let go or jump off) catches again only `ReCatchDrop` (6 ft) below where it was left (ground
+for 150 ms clears it). Engine touch-grab hook removed. Stuck rescue kept. Script = mod v0.9 (ladders
+22/22) plus one line: ropes skipped (DLL does them).
 Earlier: **mod v0.11 (test):** rope stand-off 0.9 -> 1.6 ft (push makes a new touch, like ladders at 1.3 from
 the face); after a JUMP off a ladder/rope that same object is never re-caught until ground or another
 climb (a drop/let-go still is, after 300 ms).

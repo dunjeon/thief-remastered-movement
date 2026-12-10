@@ -33,9 +33,7 @@ const MV_ONTO_MS = 120;        // the smooth move forward onto the ledge
 const MV_SETTLE_MS = 250;      // after landing on the ledge, hold the player still this long (like the engine's mantle)
 const MV_CATCH_REACH = 2.5;    // ft from the centre: a ladder/rope this close while falling gets caught (touching ~1.2-1.3)
 const MV_CATCH_STAND = 1.3;    // ft from the centre to the ladder face / rope after the ease (just short of touching)
-const MV_CATCH_STAND_ROPE = 1.6; // ft from the rope line: just outside touching (the engine grabs at ~1.2), so the push is a NEW touch
-const MV_CATCH_ROPE_VZ = -2.0; // ft/s: a rope catch slows the fall to this (DLL v0.5 log: rope grabs only
-                               // happened from slow falls, -2..-4; at -10..-23 the player passed through the rope)
+const MV_CATCH_STAND_ROPE = 0.9; // ropes are thin: stand closer
 const MV_CATCH_PUSH = 4.0;     // ft/s sideways into the ladder/rope after the ease, so the physics registers a real touch
 const MV_CATCH_FALL_VZ = -2.0; // only while falling faster than this
 const MV_CATCH_JUMPOFF_MS = 500; // no catch this long after jumping off a ladder/rope
@@ -77,14 +75,12 @@ class ThiefMovement
 	m_catchFace = null;
 	m_catchDir = null;
 	m_climbId = 0;             // what Climbing() last found the player on
-	m_lastClimbId = 0;         // the ladder/rope of the last climb
 	m_climbStartT = -1;        // debug: when the current climb started (rope position logging)
 	m_climbLogged = 0;         // debug: rope position lines written for this climb
 	m_catchId = 0;             // what we're catching
 	m_catchKind = "";
 	m_catchObjAt = null;       // its position when the catch started (debug: do ropes move?)         // horizontal unit vector from the player into the ladder/rope
 	m_catchTries = 0;          // catches tried this airtime
-	m_skipCatchId = -1;        // the ladder/rope just left: never re-caught until ground or another climb
 	m_scanLogT = -1;           // debug: last "catch scan" line
 	m_climbList = null;        // known ladders/ropes: id -> { kind, size (ladder box) or len (rope) }
 	m_lastCount = -1;          // debug: ladders/ropes known at the last "pass done" line
@@ -271,9 +267,8 @@ class ThiefMovement
 		{
 			local o = null, hd = 0.0;
 			try { o = Object.Position(id); hd = Object.Facing(id).z * PI / 180.0; } catch (e) { o = null; }
-			// Ropes are caught by the DLL (winmm.dll v0.6+): it attaches the player like the engine's own
-			// grab. Pushing into a rope here was unreliable (the engine often doesn't register the touch).
-			if (o == null || id == m_skipCatchId || info.kind == "rope")
+			// Ropes are caught by the DLL (winmm.dll), not here.
+			if (o == null || info.kind == "rope")
 				continue;
 			local rx = pos.x - o.x, ry = pos.y - o.y, rz = pos.z - o.z;
 			local cx, cy, d, tgt = null, fdx = 1.0, fdy = 0.0;
@@ -503,10 +498,7 @@ class ThiefMovement
 				catch (e2) {}
 			}
 			Physics.GetVelocity(m_player, m_vel);
-			local cvz = m_vel.z;
-			if (m_catchKind == "rope" && cvz < MV_CATCH_ROPE_VZ)
-				cvz = MV_CATCH_ROPE_VZ;
-			Physics.SetVelocity(m_player, vector(m_catchDir.x * MV_CATCH_PUSH, m_catchDir.y * MV_CATCH_PUSH, cvz));
+			Physics.SetVelocity(m_player, vector(m_catchDir.x * MV_CATCH_PUSH, m_catchDir.y * MV_CATCH_PUSH, m_vel.z));
 			return;
 		}
 
@@ -545,7 +537,6 @@ class ThiefMovement
 		if (ground)
 		{
 			m_catchTries = 0;
-			m_skipCatchId = -1;
 			m_lastGroundT = t;
 			m_wasGround = true;
 			m_wasClimb = false;
@@ -579,8 +570,6 @@ class ThiefMovement
 				catch (e) {}
 			}
 			m_catchTries = 0;
-			m_skipCatchId = -1;
-			m_lastClimbId = m_climbId;
 			m_lastClimbT = t;
 			m_wasClimb = true;
 			m_wasGround = false;
@@ -611,8 +600,6 @@ class ThiefMovement
 			}
 			if (m_jumped)
 				Log(format("jump%s (vz %.2f, hs %.2f): watching for a ledge", fromClimb ? " off a ladder/rope" : "", vz, hs));
-			if (fromClimb)                   // jumped off or let go: not caught by that one again until the ground
-				m_skipCatchId = m_lastClimbId;   // m_climbId is already 0 here
 			if (fromClimb)
 				m_noCatchUntil = t + (m_jumped ? MV_CATCH_JUMPOFF_MS : MV_CATCH_DROP_MS);
 		}
