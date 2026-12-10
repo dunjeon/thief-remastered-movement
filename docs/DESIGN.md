@@ -397,6 +397,14 @@ reach and jump speed, and patch them in memory at startup.
 4. All of it checked against the known build first (record name "jump", callback pointer,
    first bytes of each function); otherwise log and do nothing. Settings in
    ThiefMovement.ini (`[Jump] CoyoteMs`, `BufferMs`, 0 = off).
+**DLL v0.2 built (2026-12-10), in test:** wraps BOTH `jump` and `jumpblock` callbacks (any key or
+button can be bound to either). Per-frame tick when the exe's SDL_PollEvent returns false (end of
+the event drain). Version check = record names, callback pointers, 20 rip-relative instruction
+targets, held-byte stores, jump-function prologue, strength 14.0. A press took the jump path if
+the callback set the held byte (we clear it first and restore it otherwise, e.g. jumpblock blocking).
+Ground contact within 250 ms of a jump counts as the take-off. ini `[Jump] CoyoteMs=150
+BufferMs=100 Log=1`.
+
 Side note: the native jump-held byte (+0x4B) would also allow a native "sticky jump" for
 mantling. Not needed now: Part 2 is done in script.
 
