@@ -1,7 +1,7 @@
 # Thief Movement — design (current state)
 
 Thief: The Dark Project Remastered. Makes movement and combat more forgiving without adding moves.
-Current: **release v0.16** = **movement.kpf v0.16** (script, code unchanged since v0.15) + **winmm.dll v0.15** (DLL).
+Current: **release v0.17** = **movement.kpf v0.17** (script, code unchanged since v0.15) + **winmm.dll v0.16** (DLL).
 How each part was found and every failed attempt: [HISTORY.md](HISTORY.md).
 
 ## The two pieces
