@@ -474,6 +474,14 @@ player is near; check against the 1.0 ft climbing offset and the swing. (2) Choo
 gets moved: DLL writes position/velocity, or a channel to the script. (3) Aim the catch at the
 nearest segment in front of the player. Ladders stay script-side.
 
+**Step 1 built: DLL v0.5 rope debug (`[Rope] Log=1`, repo default 0).** From the try-grab and
+the lookup 0x1400402C0(_, id) -> model: the physics hash tables (0x1419D10BC moving, 0x1419D10DC
+stationary) are `{vtable, Node **buckets, uint32 count}`, Node `{Model *, Node *next}`; model +0x18
+= object id. Every 2 s the DLL lists models with flag 0x4000 (logged when the list changes); 4x/s,
+while climbing, up to 4 s after letting go, or within 10 ft of a rope, it logs the player's
+submodel 0, model +0xC4/+0xDC, and the rope's nearest segment, segment 0 and last segment.
+Checks: the three table references and the try-grab bytes at 0x1404DEA26/0x1404DEA2F/0x1404DEB80.
+
 ## Build order
 
 1. Research R4 → **Part 1** (hit shapes). Quick, independent, you feel it right away.
