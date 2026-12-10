@@ -290,6 +290,16 @@ reach and jump speed, and patch them in memory at startup.
   log (from jumps, walk-offs and standing), ledges from about 3.5 to 8 ft. The only
   jump into a ledge without a mantle faced a 7.4-7.7 ft ledge (too high, as expected).
   The engine's `new_mantle` already does the job; Part 2 has nothing to fix so far.
+- **Likely cause of player complaints (user, 2026-12-10):** the engine only mantles
+  while **jump is held**. Players who tap jump expect the mantle to happen anyway.
+  The user's own tests held jump, so they never failed. Test: tap jump at ledges with
+  probe v0.2 and look for `*** MISS?` lines.
+  **Fix idea "sticky jump":** a jump take-off is visible to scripts (vz ≈ 12.4 from the
+  ground), and that's proof of a jump press. After one, the mod holds jump for the
+  player, with `Debug.Command("+jump")` (Debug.Command is proven to work, see AutoTool),
+  until landing or the end of the mantle, then `-jump`. The engine then does its own
+  real mantle with its own rules and animation. Unknowns: does `+jump` from a script
+  count as held? Does holding through the landing cause a second jump?
 - Probe note: `ledge=8.00` means taller than 8 ft (the downward ray started inside
   the wall).
 
