@@ -421,6 +421,20 @@ leaving the ground. Jump buffer not exercised in this run (fired once in test 1,
 Side note: the native jump-held byte (+0x4B) would also allow a native "sticky jump" for
 mantling. Not needed now: Part 2 is done in script.
 
+### Grab ladders/ropes while falling (DLL v0.3, 2026-12-10, in test)
+
+User request: "if the user is falling and the object is close they should just stick".
+- 0x1404DE780(player id) = engine "grab the climbable I'm touching": scans the player's current
+  contacts for an OBB with a climbable side (bitmask +0x264) or a rope, and starts climbing.
+- Called on a jump press (from the jump function, 0x140519D7A) and from the contact handler
+  (0x1404F2AA7) only if `climb_touch` (global 0x14159A168) is on, or the player had NO other
+  contacts (first touch after being fully airborne). Why falls miss: already scraping a wall, ledge
+  or the ladder frame → not a first contact → no grab unless jump is pressed.
+- v0.3: every frame, while not on terrain/object, not climbing, not mantling, and > 500 ms after
+  leaving a ladder/rope (so jumping off doesn't re-grab), the DLL calls 0x1404DE780. Only real
+  contact with a climbable side grabs, so the result is the engine's own climb. ini `[Climb]
+  GrabWhileFalling=1`.
+
 ## Build order
 
 1. Research R4 → **Part 1** (hit shapes). Quick, independent, you feel it right away.
