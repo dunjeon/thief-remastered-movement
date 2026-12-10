@@ -1,0 +1,27 @@
+DML1
+
+// Weapon Probe (debug): logs weapon physics while a weapon is in hand.
+// Script: sq_scripts/weaponprobe.nut
+
+#script "Squirrel"
+
+CreateArch "MetaProperty" "WeaponProbePlayerScript"
+{
+   +ObjProp "Scripts"
+   {
+      "Script 0" "WeaponProbePlayer"
+      "Don't Inherit" FALSE
+   }
+}
+
+CreateArch "MetaProperty" "WeaponProbeWeaponScript"
+{
+   +ObjProp "Scripts"
+   {
+      "Script 0" "WeaponProbeWeapon"
+      "Don't Inherit" FALSE
+   }
+}
+
++MetaProp "Avatar" "WeaponProbePlayerScript"
++MetaProp "Weapon" "WeaponProbeWeaponScript"

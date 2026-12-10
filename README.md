@@ -1,0 +1,21 @@
+# Thief Movement (work in progress)
+
+Movement and combat feel tweaks for Thief: The Dark Project Remastered.
+Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Parts
+
+| Part | State |
+|---|---|
+| 1. Bigger player weapon hit spheres (0.15 -> 0.25 ft) | done: `dll/` (winmm.dll) |
+| 2. Mantle assist | research (movement probe) |
+| 3. Coyote time | planned |
+| 4. Engine mantle/jump patch | only if needed |
+
+## Layout
+
+- `dll/` - `winmm.dll` proxy that patches engine values at start-up. `./build.sh install`
+  (needs llvm-mingw). Settings: `ThiefMovement.ini`, log: `ThiefMovement.log` (game folder).
+  Proton/Wine: `WINEDLLOVERRIDES="winmm=n,b" %command%` or a per-app DllOverride.
+- `probes/` - debug-only Squirrel mods that log to `darkscript.log` (not for release).
+- `tools/gamdump.py` - dumps names, archetypes, links and properties from `dark.gam`.

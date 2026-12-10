@@ -1,0 +1,17 @@
+DML1
+
+// Movement Probe (debug): logs jumps, mantles, ledges and climbing.
+// Script: sq_scripts/moveprobe.nut
+
+#script "Squirrel"
+
+CreateArch "MetaProperty" "MoveProbePlayerScript"
+{
+   +ObjProp "Scripts"
+   {
+      "Script 0" "MoveProbePlayer"
+      "Don't Inherit" FALSE
+   }
+}
+
++MetaProp "Avatar" "MoveProbePlayerScript"

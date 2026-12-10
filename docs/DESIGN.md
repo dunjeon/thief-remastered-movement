@@ -1,0 +1,281 @@
+# Thief Movement — design
+
+Status (2026-12-10): Part 1 done (winmm.dll v0.1); Part 2 research (movement probe).
+
+## Changed game values
+
+Every engine value this mod changes, with the original. Keep this table current.
+
+| What | Where | Original | Changed to | Since | How |
+|---|---|---|---|---|---|
+| Player sword + blackjack hit-sphere radius (4 spheres, creature `armsw2`) | Thief1Remastered.exe `.data`, 0x140F5DCAC + n×0x14 (n = 0..3) | **0.15 ft** | **0.25 ft** (ThiefMovement.ini `[Weapon] SphereRadius`, allowed 0.05-0.6) | winmm.dll v0.1, 2026-12-10 | Written once at load, only after checking the table matches game version 1.1.7314 |
+
+For comparison (not changed): guards' and most creatures' weapon spheres are 0.40 ft.
+
+A mod for Thief: The Dark Project Remastered that makes movement and combat feel
+more forgiving without changing how the game plays:
+
+1. **Weapon hit shapes**: sword and blackjack hits land when they visibly should.
+2. **Mantle assist**: catches ledges the engine's own mantle misses.
+3. **Coyote time**: you can still jump just after walking off an edge.
+4. **DLL patch** (optional, last): changes the engine's built-in mantle and jump numbers.
+
+Each part has its own on/off switch and can be tested alone.
+
+## Non-goals
+
+- No new moves (wall jumps, double jumps, sprint).
+- No auto-aim that hits enemies you didn't swing at.
+- Stands alone: it doesn't depend on or merge with other mods.
+
+## What we know about the engine (from earlier mods)
+
+Facts confirmed in game while building AutoTool, No Clutter and TDS HUD:
+
+- Mods are `mods/<name>.kpf` zips with `modinfo.json`, `dbmods/*.dml` and
+  `sq_scripts/*.nut`, enabled through `mod_path` in `cam_user.cfg`/`cam_mod.ini`.
+- Per-frame code: register a handler with `::ND.g_PlayerCore.AddHandler(obj)`, keyed
+  to the core object so it re-registers after a level or save load.
+- Inside per-frame code, `SqRootScript` members (`ObjID`, `LinkDest`, ...) are not
+  available. Use the `Object.*` and `sLink(l)` style APIs.
+- `Physics.GetVelocity` works. `Physics.SetVelocity` on the player **only partly
+  sticks** (the engine's own movement mixes in).
+- `Object.Teleport(player, pos, facing)` works for small corrections.
+- `Engine.ObjRaycast` (objects + world) and `Engine.PortalRaycast` (world only)
+  work. About 16 rays per frame costs nothing measurable at 60 fps.
+- `DarkGame.GetPlayerMode` does **not** exist. Player state has to be inferred
+  (camera height, velocity, raycasts).
+- Camera eye offset above the player's centre: about 2.6 ft standing, about 0.6 ft
+  crouched. The feet are about 3.0 ft below the centre.
+- `print()` goes to `darkscript.log`. Always check for the mod's "running" line
+  before trusting a test.
+- `build.sh install` must write the .kpf atomically (copy to .tmp, then mv), or the
+  game can load a half-written file.
+
+### Engine settings (from `base.kpf:defaults/`)
+
+| Setting | Default | Notes |
+|---|---|---|
+| `new_mantle` | on (`cam_ext.cfg`, "Enhanced mantling") | Keep on. Mantle assist runs on top of it. |
+| `climb_touch` | 0 (`dark.bnd`) | 1 = ladders and ropes are grabbed by touch. The player's choice; must not break us. |
+| `+crouchhold` | bound to Ctrl | Already exists. |
+| `new_mantle_fwd`, `jump_speed_boost`, `lean_unrestricted`, `no_swing_assist`, `scale_player_speed` | not in any cfg | Found only as strings in the exe. Probably developer switches. A curiosity check, not a plan. |
+
+## Shared foundation: the player probe
+
+All script parts read one per-frame snapshot instead of each doing their own raycasts:
+
+- position, velocity, camera eye offset
+- **grounded**: a short ray down from the feet (≤ 0.3 ft) hits something
+- **time since grounded**, and whether the player left the ground by **walking off**
+  or by **jumping** (a sharp rise in vertical speed vs. a plain loss of floor)
+- **climbing**: on a ladder or rope (see research R3); all assists stay off while true
+- **wall ahead**: chest-height ray along the facing/movement direction
+
+Each part only reads the snapshot and decides. Only one part may move the player in a
+given frame (priority: mantle assist > coyote).
+
+## Part 1: weapon hit shapes (data only)
+
+**Problem:** a swing that visibly passes through an enemy sometimes doesn't count.
+
+**Idea:** during a swing the player's weapon has a small physics shape that does the
+hit test. Making it slightly larger (or adding a second sphere further out along the
+blade) makes hits more forgiving without changing damage or knockout rules.
+
+**Approach** (R4 found no physics data on the weapons; this plan may change, see R4):
+1. Find the player sword and blackjack archetypes and their physics properties
+   (PhysType / PhysDims, or whatever the weapon uses; see R4).
+2. A DML that scales the radius up in small steps (for example ×1.25, then ×1.5).
+3. Blackjack knockout rules (target must be unaware, hit near the head) stay as they
+   are. Only the contact test gets easier.
+
+**Risks:** a shape that's too big hits walls first and bounces the swing. Test in
+tight corridors.
+
+**Switch:** the DML is its own file, so it can be left out of the kpf.
+
+## Part 2: mantle assist (script)
+
+**Problem:** a jump into a ledge that is clearly reachable sometimes doesn't mantle.
+
+**Detection** (all must hold):
+- airborne after a jump (not falling from height), or just jumped
+- moving or pressing toward a wall: the chest ray hits within about 1.5 ft
+- a ledge top exists: a ray down from above the wall (eye height + reach, about
+  1 ft past the wall face) hits a surface
+- the ledge top is within the engine's normal mantle height, and is flat enough to
+  stand on
+- there's room to stand or crouch on it: a ray up from the ledge top is clear for the
+  player's height (crouch height if standing doesn't fit)
+- not climbing
+
+**Hand-off to the engine:** when these first hold, wait about 0.15 s. If the player is
+rising in the way an engine mantle rises, do nothing. Only if the engine didn't take
+it, assist.
+
+**Assist:** a short series of small `Object.Teleport` steps (up, then forward) over
+about 0.3–0.4 s, so it looks like a mantle rather than a pop. Clear the horizontal
+velocity at the end. Teleport rather than velocity, because velocity only partly
+sticks.
+
+**Tuning knobs:** assist reach above the engine's limit (start at +0 ft: assist only
+what the engine should already have done), wait time, step duration.
+
+**Risks:** mantling into places you weren't meant to reach (rooftops in some FMs).
+Starting with no extra reach keeps that the same as stock.
+
+## Part 3: coyote time (script)
+
+**Problem:** jumping right as you run off an edge often does nothing, because the
+engine already thinks you're falling.
+
+**Rule:** for a short window (start at 0.15 s) after **walking off** (not jumping off),
+a jump press gives a normal jump: set the upward speed to the engine's jump speed and
+keep the horizontal speed. Applied at most once per fall.
+
+**Blocker: detecting the jump press** (R1). The engine ignores jump while airborne, so
+nothing obvious happens that a script can see. Candidates, in order:
+1. A key binding that runs two commands (`+jump` plus a command that sets something
+   a script can read).
+2. A script message or engine event that still fires on an ignored jump.
+3. Reading the bound key state from Squirrel, if any API allows it.
+
+**Fallback if R1 fails:** "late drop". For the window, a script keeps you level with
+the edge you walked off, so the engine still treats you as grounded and the real jump
+works. This gives you the same feel by another route but needs careful testing near
+drops (it must never stop an intended fall for more than the window).
+
+**Also worth having:** a jump buffer. A jump pressed up to about 0.1 s before landing
+fires on landing. It has the same R1 dependency.
+
+## Part 4: DLL patch (optional)
+
+Only if parts 2 and 3 still leave mantling or jumping feeling short. A proxy DLL that
+the game loads at start-up: find the engine constants for mantle height and
+reach and jump speed, and patch them in memory at startup.
+
+- Most control, most fragile: any game update can move the constants.
+- If done, reduce or turn off the mantle assist's extra reach so they don't stack.
+
+## How the parts share the player
+
+| Situation | Who acts |
+|---|---|
+| Ladder or rope (with or without `climb_touch`) | Engine only; all assists off |
+| Jump into a ledge, engine mantles | Engine only (the assist waits, sees the rise, does nothing) |
+| Jump into a ledge, engine misses | Mantle assist |
+| Walk off an edge, press jump within the window | Coyote |
+| Mid-swing | Hit shapes only (data, no per-frame action) |
+
+## Research checklist (before code)
+
+- **R1. Jump input while airborne:** can a bind run two commands? Is there a
+  console variable or script message a script can read? This decides coyote vs.
+  late drop.
+- **R2. Engine mantle limits:** the maximum ledge height and reach the engine
+  mantles at, and what an engine mantle looks like in the probe (velocity/position
+  over time). Measure with a debug build that logs during manual mantles.
+- **R3. Climbing state:** is "climbing object" (string `GetClimbingObject` in the exe)
+  reachable from Squirrel? If not, infer it from velocity patterns near Climbable
+  objects.
+- **R4. Weapon physics:** which archetypes and properties define the player's sword
+  and blackjack hit shapes. Dump them from the game data.
+  **Result (2026-12-10, `tools/gamdump.py` on `thief.kpf:dark.gam`):** none of them
+  has a physics property. `Weapon` (-235) has only `PhysAICol` and `Collision`;
+  `Swords` (-1265), `Sword` (-236) and `Blackjack` (-2430) have inventory, model,
+  script, damage and `WpnExposu` props, but no `PhysType`/`PhysDims`/`PhysAttr`. The
+  arm motions (`PlayerArm` -1412, `PlayerSword` -1357) only have `MotorCont` and
+  `MotPlyrLi` (arm offset 0.2, -0.6, -2.4). So the swing's hit shape is created by
+  engine code at runtime (`no_swing_assist` is in the exe too), not read from data.
+  Possibly sized from the weapon model, unconfirmed.
+  **Probe result (2026-12-10, probes/weaponprobe, test in a stock mission):**
+  - Swing events: player gets `StartWindup` → `StartAttack` → `EndAttack`; the weapon
+    gets `FrobInvBegin`/`FrobInvEnd`, then `PhysMadePhysical` ... `PhysMadeNonPhysical`.
+  - The **player's** sword and blackjack are made physical only for the hit window,
+    about 0.5 s after `StartAttack`: sword about 0.15 s, blackjack about 0.23-0.25 s.
+    Shape: `PhysType` 1 (sphere) / 12, `PhysDims` Radius 0.15, 0.15 ft, offsets 0.
+    Outside the window they have no physics.
+  - An **AI's** sword (created per fight) gets the same kind of shape with
+    **Radius 0.4**. So the player's hit spheres are under half the AI's size.
+  - `Object.Position` of the held weapon = the player's centre (2.4 ft below the eye),
+    so the sphere placement isn't visible through position.
+  - Scripts on the weapon receive `PhysMadePhysical`, so a script can act at the
+    exact start of the hit window.
+  - `DarkUI.InvWeapon()` also returns arrows (Water, Broadhead) when the bow is out.
+  **Next:** a test that, on the player's weapon `PhysMadePhysical`, sets
+  `PhysDims` Radius 1/2 (for example to 0.3) and logs the read-back, then a hit test on
+  guards and walls. If the engine honours it, Part 1 is a small script.
+
+  **Test 2 result (probe v0.2): CRASH, do not repeat.** Setting `PhysDims`
+  Radius 1/2 = 0.3 inside the weapon's `PhysMadePhysical` handler:
+  - the message arrives **before** the model is built ("before" read showed no
+    PhysType); our `Property.Set` made the engine build a model right then, which
+    sent a second, nested `PhysMadePhysical`;
+  - the result was a 1-submodel sphere (`PhysType 1/1`) instead of the engine's
+    12-sphere weapon model (`1/12`);
+  - the game then crashed (access violation in Thief1Remastered.exe+0x12C68A, a list
+    pointer holding the text "bj_body1"): the engine kept a pointer to the model we
+    replaced.
+  Conclusion: the weapon's `PhysDims` must not be written while the engine owns the
+  model. Probe v0.3 has the write turned off (`WP_RADIUS = 0`).
+  Remaining routes: (b) a script hit assist that leaves the engine's model alone,
+  (c) a DLL patch of the 0.15 constant where the engine builds the 12 spheres.
+
+  **DLL search result (2026-12-10, Thief1Remastered.exe sha256 in
+  scratchpad, game version 1.1.7314 / "Patch Final 1.29"):** the engine has a static
+  table of creature types in `.rdata` (name pointer, then pointers to joint and
+  physics tables). Field +0x50 of each entry points to a *weapon sphere* descriptor
+  `{int count; ptr table}`, and each table row is 20 bytes
+  `{int jointA; int jointB; float t; float radius; int 0}` (a sphere at `t` of the
+  way from jointA to jointB).
+  | creature | descriptor | rows |
+  |---|---|---|
+  | `armsw2` (the player's arm: sword and blackjack) | 0x140F5DB00 | 4 × r **0.15**: joints 3→4 at 0.50, 0.67, 0.84, and joint 4 |
+  | `swgard02`, `mguard`, `conbase`, `burrick`, `expappa` | ... | 4 × r 0.40 (joints 15→17) |
+  | `crayman`, `bugbeast` | ... | 4 × r 0.40 |
+  | `expzom` 0.30, `spidey7` 0.30/0.10, `sweel` 0.50 | ... | |
+  The player's 4 radii are the floats at **0x140F5DCAC, 0x140F5DCC0, 0x140F5DCD4,
+  0x140F5DCE8** (RVA 0xF5DCAC + n×0x14), in `.data` (writable, so no VirtualProtect
+  needed). Matches the probe: player 0.15, guard sword 0.4.
+  **Patch plan:** at DLL load, check all four floats are 0.15 (otherwise log "unknown
+  game version" and do nothing), then write the new radius (start 0.25, try 0.3).
+  **Loader (decided 2026-12-10):** a `winmm.dll` proxy: SDL3.dll and soft_oal.dll import WINMM at startup,
+  it isn't a KnownDLL on Windows, and it's the usual mod-loader name. It forwards every
+  export to the real system winmm. Windows: drop it in the game folder. Proton/Wine:
+  also needs the launch option `WINEDLLOVERRIDES="winmm=n,b" %command%` (or a
+  per-app DllOverride).
+
+  **Part 1 DONE (2026-12-10): winmm.dll v0.1, SphereRadius 0.25.** In game: log
+  confirmed 0.15 → 0.25 and still 0.25 after 20 s; no crash. The user: "it did feel ok".
+  Hit windows now often end at once (sword 8 of 21 swings at 0 ms, most others
+  17-100 ms); the user thinks those were mostly parries (the guard's 0.4 spheres meet
+  ours sooner), which is fine. Combat is a last resort in Thief, so don't over-tune it.
+  Probe removed from mod_path and mods/ afterwards (source kept in probes/weaponprobe).
+
+  **Original plan:** a debug build that logs, while a weapon is in hand
+  (`CurWeapon` link from the player), whether the weapon has physics and its
+  `PhysType`/`PhysDims` values before, during and after a swing. Then, depending on
+  what it shows: (a) an exaggerated `PhysDims` DML on `Sword`/`Blackjack` to see if
+  the engine honours it, else (b) a script hit-assist or (c) the DLL patch.
+- **R5. Jump speed:** the engine's jump vertical speed (log it from real jumps), so
+  coyote jumps match.
+- **R6. Curiosity check:** `new_mantle_fwd` and `jump_speed_boost` in the console, 2
+  minutes, note anything visible.
+
+## Build order
+
+1. Research R4 → **Part 1** (hit shapes). Quick, independent, you feel it right away.
+2. Probe + debug logging → research R2, R3, R5.
+3. **Part 2** (mantle assist).
+4. Research R1 → **Part 3** (coyote, or the late-drop fallback).
+5. **Part 4** only if still needed.
+
+## Testing
+
+- A `MV_DEBUG` switch logs the probe and each decision to `darkscript.log`. It must
+  be 0 in anything released (release.sh refuses otherwise, as in the other mods).
+- Each part is tested alone first, then all together.
+- Test spots: low walls and crates (mantle), rooftops and ledges (coyote), ladders
+  with `climb_touch` 0 and 1, tight corridors (sword shapes), and a few FMs as well as
+  stock missions.

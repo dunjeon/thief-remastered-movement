@@ -1,0 +1,6 @@
+{
+	"title": "Movement Probe (debug)",
+	"author": "Athlon-x64",
+	"version": "0.1",
+	"description": "Debug only: logs jumps, mantles, ledges and climbing to darkscript.log. Not for release."
+}

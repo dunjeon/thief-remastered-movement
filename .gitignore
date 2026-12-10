@@ -1,0 +1,8 @@
+# Build output
+build/
+dist/
+__pycache__/
+*.pyc
+
+# Steam Workshop upload tooling - local only, not published
+workshop/

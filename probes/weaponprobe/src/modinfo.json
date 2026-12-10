@@ -1,0 +1,6 @@
+{
+	"title": "Weapon Probe (debug)",
+	"author": "Athlon-x64",
+	"version": "0.3",
+	"description": "Debug only: logs the sword/blackjack physics shape to darkscript.log. Not for release."
+}
