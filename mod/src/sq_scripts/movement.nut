@@ -19,10 +19,10 @@ const MV_FEET = 3.0;           // centre-to-feet distance
 const MV_GROUND_GRACE = 150;   // ms: the jump must start within this of being on the ground
 const MV_WALL_REACH = 1.6;     // ft: a wall this close ahead (from the centre, at chest height) counts
 const MV_LEDGE_MIN = 1.0;      // ft above the feet: lower than this is a step, not a ledge
-const MV_LEDGE_MAX = 4.5;      // ft above the feet: highest ledge we lift onto (the engine takes ~4.4 from a jump)
+const MV_LEDGE_MAX = 5.0;      // ft above the feet: highest ledge we lift onto (engine ~4.4 at a jump peak, + fall during the wait)
 const MV_ROOM_CROUCH = 3.6;    // ft of headroom on the ledge needed at least (crouch height)
 const MV_ONTO = 1.1;           // ft past the wall face where the player is put down
-const MV_CONFIRM_MS = 100;     // the ledge must be there this long without an engine grab before we act
+const MV_CONFIRM_MS = 50;      // wait this long after first seeing the ledge for an engine grab (held jump grabs at once)
 const MV_STEP_MS = 90;         // time between the "up" and the "forward" move
 
 class ThiefMovement
@@ -39,6 +39,8 @@ class ThiefMovement
 	m_jumped = false;          // this airtime started with a jump
 	m_done = false;            // already assisted (or the engine grabbed) this airtime
 	m_seenT = -1;              // when the current ledge was first seen (for MV_CONFIRM_MS)
+	m_seen = null;             // that first sighting (kept even if a later check fails: we're falling past it)
+	m_why = "";                // why FindLedge last said no (debug)
 	m_dirX = 1.0;              // last real movement direction (kept when the wall stops us)
 	m_dirY = 0.0;
 	m_stepT = -1;              // pending forward move: time and destination
@@ -113,34 +115,63 @@ class ThiefMovement
 				wall = w;
 		}
 		if (wall == null)
+		{
+			m_why = "no wall within " + MV_WALL_REACH + " ft";
 			return null;
+		}
 		// Ledge top: look down just past the wall face, from above the highest ledge we take.
 		local ax = pos.x + dx * (wall + 0.5), ay = pos.y + dy * (wall + 0.5);
 		local start = feetZ + MV_LEDGE_MAX + 0.6;
 		local d = Ray(vector(ax, ay, start), vector(ax, ay, feetZ));
 		if (d == null || d < 0.05)
-			return null;               // no top in range, or the wall goes higher (ray started inside it)
+		{
+			m_why = d == null ? "no ledge top found" : "wall goes higher than " + MV_LEDGE_MAX + " ft above the feet";
+			return null;
+		}
 		local topZ = start - d;
 		local h = topZ - feetZ;
 		if (h < MV_LEDGE_MIN || h > MV_LEDGE_MAX)
+		{
+			m_why = format("ledge %.2f ft above the feet (allowed %.1f-%.1f)", h, MV_LEDGE_MIN, MV_LEDGE_MAX);
 			return null;
+		}
 		// Where the player will stand: a bit further in, on the ledge's surface.
 		local ox = pos.x + dx * (wall + MV_ONTO), oy = pos.y + dy * (wall + MV_ONTO);
 		local floorThere = Ray(vector(ox, oy, topZ + 0.5), vector(ox, oy, topZ - 0.5));
 		if (floorThere == null)
-			return null;               // the top is too narrow (nothing to stand on further in)
+		{
+			m_why = "nothing to stand on " + MV_ONTO + " ft past the wall face (too narrow)";
+			return null;
+		}
 		local standZ = topZ + 0.5 - floorThere;
 		local room = Ray(vector(ox, oy, standZ + 0.1), vector(ox, oy, standZ + 6.5));
 		if (room != null && room < MV_ROOM_CROUCH)
+		{
+			m_why = format("headroom %.2f ft (< %.1f)", room, MV_ROOM_CROUCH);
 			return null;
+		}
 		local dest = vector(ox, oy, standZ + MV_FEET + 0.05);
 		// The path: straight up from here to that height, then across onto the ledge, both clear.
-		local up = vector(pos.x, pos.y, dest.z);
-		if (Ray(pos, up) != null)
-			return null;
-		if (Ray(up, dest) != null)
+		if (!PathClear(pos, dest))
 			return null;
 		return { dest = dest, h = h, wall = wall, room = room };
+	}
+
+	// Straight up from pos to the destination's height, then across to it: both clear?
+	function PathClear(pos, dest)
+	{
+		local up = vector(pos.x, pos.y, dest.z);
+		if (Ray(pos, up) != null)
+		{
+			m_why = "something above blocks the lift";
+			return false;
+		}
+		if (Ray(up, dest) != null)
+		{
+			m_why = "something blocks the way onto the ledge";
+			return false;
+		}
+		return true;
 	}
 
 	function OnFrameUpdate(deltaTime = 0.0)
@@ -182,6 +213,7 @@ class ThiefMovement
 			m_jumped = false;
 			m_done = false;
 			m_seenT = -1;
+			m_seen = null;
 			return;
 		}
 		if (m_wasGround)
@@ -219,20 +251,32 @@ class ThiefMovement
 
 		local feetZ = pos.z - MV_FEET;
 		local found = FindLedge(pos, feetZ, m_dirX, m_dirY);
-		if (found == null)
+		if (m_seen == null)
 		{
-			m_seenT = -1;
-			return;
-		}
-		if (m_seenT < 0)
-		{
+			if (found == null)
+				return;
+			m_seen = found;
 			m_seenT = t;
-			Log(format("ledge %.2f ft above the feet, wall %.2f, room %s: waiting %d ms for the engine",
-				found.h, found.wall, found.room == null ? "6+" : format("%.2f", found.room), MV_CONFIRM_MS));
+			Log(format("ledge %.2f ft above the feet, wall %.2f, room %s, vz %.2f: waiting %d ms for the engine",
+				found.h, found.wall, found.room == null ? "6+" : format("%.2f", found.room), vz, MV_CONFIRM_MS));
 			return;
 		}
 		if (t - m_seenT < MV_CONFIRM_MS)
 			return;
+		if (found == null)
+		{
+			// We've fallen past the first check's limits; the first sighting's spot is still good if
+			// the path to it is clear from here.
+			local why = m_why;
+			if (!PathClear(pos, m_seen.dest))
+			{
+				m_done = true;
+				Log("no assist: ledge lost (" + why + ") and " + m_why);
+				return;
+			}
+			Log("ledge check now says: " + why + "; using the first sighting");
+			found = m_seen;
+		}
 
 		// Assist: straight up to standing height over the ledge, then (next step) onto it.
 		m_done = true;
