@@ -83,13 +83,18 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
 
 ## No fixed addresses (DLL)
 Everything is found at start-up; nothing depends on the exe build number.
-- `tools/mksig.py` (dev only) turns 14 engine functions into byte patterns in `dll/sigs.h`; every call target
-  and RIP-relative address inside is a wildcard; named "picks" say which addresses to read.
+- `tools/mksig.py` (dev only) turns 15 engine functions into byte patterns in `dll/sigs.h`; every call target,
+  RIP-relative address, image-base-relative table offset (e.g. `0xf76ff4(%rsi,%r13)`) and switch jump table
+  inside is a wildcard; named "picks" say which addresses to read.
 - Start points from data: the `jump`/`jumpblock` input records (by name, callback at +0x68), the import table
   (`SDL3.dll!SDL_PollEvent`), the `armsw2` string. Everything else is reached from those and must match its
   pattern; shared globals are cross-checked.
 - Anything not found → that feature is off, logged in `ThiefMovement.log`, game unchanged.
-- Proven on 1.1.7314 only (no other exe to test). Survives an update only if those functions are unchanged.
+- Game update 1.1.7314 -> 1.1.7352 (2026-12-11): 14 of 15 patterns still matched. `CTL_FN` failed only because
+  its table offsets and jump table moved (code itself unchanged), which switched rope catch and air control off.
+  Since DLL 0.20 those are wildcards too; the new patterns match 1.1.7352 and keep every fixed byte of the old
+  ones (checked offline), so 1.1.7314 still matches. A real code change to one of the functions still switches
+  its feature off.
 
 | Hook | Since |
 |---|---|

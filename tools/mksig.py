@@ -13,32 +13,33 @@ import re, struct, subprocess, sys, os
 OD = os.path.expanduser("~/.local/opt/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin/llvm-objdump")
 BASE = 0x140000000
 
+# Addresses are for exe 1.1.7352 (the patterns also match 1.1.7314).
 # name: (function start VA, {pick name: instruction VA})
 FUNCS = {
-    "JUMP_CB": (0x140497870, {"INPUT_OFF": 0x140497874, "FLAGS_FN": 0x1404978A9, "TERRAIN": 0x1404978BA,
-                              "STATE": 0x1404978C1, "OBJECT": 0x1404978CE, "CLIMB": 0x1404978D7,
-                              "MANTLE": 0x1404978E0, "STRENGTH": 0x1404978E9, "JUMP_FN": 0x1404978F1}),
-    "JUMPBLOCK_CB": (0x1404472B0, {"INPUT_OFF": 0x1404472CC, "STATE": 0x1404474A8, "TERRAIN": 0x1404474B3,
-                                   "OBJECT": 0x1404474BC, "CLIMB": 0x1404474C5, "MANTLE": 0x1404474CE,
-                                   "STRENGTH": 0x1404474D7, "JUMP_FN": 0x1404474DF}),
-    "FLAGS_FN": (0x140496320, {"PLAYER_ID": 0x140496326, "PHYS_TABLE": 0x14049634E}),
-    "JUMP_FN": (0x140519AD0, {"PLAYER_ID": 0x140519AE1, "CONTACT_FN": 0x140519B32, "TRYGRAB": 0x140519D7A}),
-    "TRYGRAB": (0x1404DE780, {"PHYS_TABLE": 0x1404DE7B2, "ATTACH": 0x1404DE9D4, "PLAYER_ID": 0x1404DE9D9,
-                              "GET_MODEL": 0x1404DE9F0, "PLAYER_MODEL_G": 0x1404DE9F5,
-                              "CLIMB_CTL": 0x1404DEB0A, "STATE": 0x1404DEB11, "CLIMB_CTL_VAL": 0x1404DEB18,
-                              "CTL_FN": 0x1404DEB27, "MODE_FN": 0x1404DEB40, "MODE7_FN": 0x1404DEB4E,
-                              "CLIMB_INFO": 0x1404DEB56, "CLIMB_INFO_VAL": 0x1404DEB60,
-                              "PUSH_K5": 0x1404DEC2B, "PUSH_K01": 0x1404DEC49, "SET_VEL": 0x1404DECBB}),
-    "SET_VEL": (0x1404F9240, {}),
-    "GET_MODEL": (0x1400402C0, {"PHYS_TABLE": 0x1400402C9, "LOOKUP": 0x1400402D8, "PHYS_TABLE2": 0x1400402F7}),
-    "LOOKUP": (0x140040210, {}),
-    "ATTACH": (0x1404E7180, {}),
-    "CTL_FN": (0x140506090, {}),
-    "MODE_FN": (0x1401A30D0, {"SET_CTL": 0x1401A3206}),
-    "SET_CTL": (0x140515C80, {}),
-    "OBJ_FACING": (0x1402EBA40, {"OBJ_SVC": 0x1402EBB66}, 0x1402EBC00),   # next function follows without padding
-    "MODE7_FN": (0x1401A2DF0, {}),
-    "CONTACT_FN": (0x1405191E0, {}),
+    "JUMP_CB": (0x140498CA0, {"INPUT_OFF": 0x140498CA4, "FLAGS_FN": 0x140498CD9, "TERRAIN": 0x140498CEA,
+                              "STATE": 0x140498CF1, "OBJECT": 0x140498CFE, "CLIMB": 0x140498D07,
+                              "MANTLE": 0x140498D10, "STRENGTH": 0x140498D19, "JUMP_FN": 0x140498D21}),
+    "JUMPBLOCK_CB": (0x140448570, {"INPUT_OFF": 0x14044858C, "STATE": 0x140448768, "TERRAIN": 0x140448773,
+                                   "OBJECT": 0x14044877C, "CLIMB": 0x140448785, "MANTLE": 0x14044878E,
+                                   "STRENGTH": 0x140448797, "JUMP_FN": 0x14044879F}),
+    "FLAGS_FN": (0x140497750, {"PLAYER_ID": 0x140497756, "PHYS_TABLE": 0x14049777E}),
+    "JUMP_FN": (0x14051AEF0, {"PLAYER_ID": 0x14051AF01, "CONTACT_FN": 0x14051AF52, "TRYGRAB": 0x14051B19A}),
+    "TRYGRAB": (0x1404DFBA0, {"PHYS_TABLE": 0x1404DFBD2, "ATTACH": 0x1404DFDF4, "PLAYER_ID": 0x1404DFDF9,
+                              "GET_MODEL": 0x1404DFE10, "PLAYER_MODEL_G": 0x1404DFE15,
+                              "CLIMB_CTL": 0x1404DFF2A, "STATE": 0x1404DFF31, "CLIMB_CTL_VAL": 0x1404DFF38,
+                              "CTL_FN": 0x1404DFF47, "MODE_FN": 0x1404DFF60, "MODE7_FN": 0x1404DFF6E,
+                              "CLIMB_INFO": 0x1404DFF76, "CLIMB_INFO_VAL": 0x1404DFF80,
+                              "PUSH_K5": 0x1404E004B, "PUSH_K01": 0x1404E0069, "SET_VEL": 0x1404E00DB}),
+    "SET_VEL": (0x1404FA660, {}),
+    "GET_MODEL": (0x140040440, {"PHYS_TABLE": 0x140040449, "LOOKUP": 0x140040458, "PHYS_TABLE2": 0x140040477}),
+    "LOOKUP": (0x140040390, {}),
+    "ATTACH": (0x1404E85A0, {}),
+    "CTL_FN": (0x1405074B0, {}),
+    "MODE_FN": (0x1401A3400, {"SET_CTL": 0x1401A3536}),
+    "SET_CTL": (0x1405170A0, {}),
+    "OBJ_FACING": (0x1402ECD00, {"OBJ_SVC": 0x1402ECE26}, 0x1402ECEC0),   # next function follows without padding
+    "MODE7_FN": (0x1401A3120, {}),
+    "CONTACT_FN": (0x14051A600, {}),
 }
 
 LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$")
@@ -72,9 +73,16 @@ def target_of(text):
         return int(m.group(2), 16)
     return None
 
+def image_size():
+    with open(EXE, "rb") as f:
+        d = f.read(0x400)
+    pe = struct.unpack_from("<I", d, 0x3C)[0]
+    return struct.unpack_from("<I", d, pe + 24 + 56)[0]            # OptionalHeader.SizeOfImage
+
 def sig(name, start, picks, end=None):
     insns = disasm(start, end)
     pat, mask, rel = bytearray(), bytearray(), {}
+    tables = []
     for ip, bs, text in insns:
         off = ip - start
         m = bytearray([1] * len(bs))
@@ -86,8 +94,27 @@ def sig(name, start, picks, end=None):
             if i > 0 and len(bs) - i >= 4:
                 m[i:i + 4] = b"\0\0\0\0"
                 rel[ip] = (off + i, off + len(bs))
+        # Image-base-relative operand, e.g. 0xf76ff4(%rsi,%r13) with r13 = image base: the
+        # displacement is an RVA (a table in .data, a jump table) that moves with every build.
+        for dm in re.finditer(r"(?<![$\w])(0x[0-9a-f]+)\(%", text):
+            v = int(dm.group(1), 16)
+            if 0x1000 <= v < IMAGE_SIZE:
+                i = bs.rfind(struct.pack("<I", v))
+                if i > 0:
+                    m[i:i + 4] = b"\0\0\0\0"
+                    if BASE + v > start:
+                        tables.append(BASE + v)
         pat += bs
         mask += m
+    # Switch jump tables placed after the code: 4-byte RVAs of code in this function.
+    for tva in tables:
+        o = tva - start
+        while 0 <= o and o + 4 <= len(pat):
+            v = struct.unpack_from("<I", pat, o)[0]
+            if not (start <= BASE + v < start + len(pat)):
+                break
+            mask[o:o + 4] = b"\0\0\0\0"
+            o += 4
     out = []
     for p, va in picks.items():
         if va not in rel:
@@ -96,8 +123,9 @@ def sig(name, start, picks, end=None):
     return pat, mask, out
 
 EXE = sys.argv[1]
-print("// Generated by tools/mksig.py from Thief1Remastered.exe 1.1.7314. Do not edit.")
-print("// Each pattern is a whole engine function; 0x100 in a pattern = wildcard (an address).")
+IMAGE_SIZE = image_size()
+print("// Generated by tools/mksig.py from Thief1Remastered.exe 1.1.7352 (also matches 1.1.7314). Do not edit.")
+print("// Each pattern is a whole engine function; 0x100 in a pattern = wildcard (an address, RVA or jump table).")
 print("#pragma once")
 print("#include <stdint.h>")
 print("struct SigPick { const char *name; uint16_t dispOfs, endOfs; };")
