@@ -10,7 +10,7 @@ Design, research notes and every changed game value: [docs/DESIGN.md](docs/DESIG
 | Forgiving mantle: a tapped jump at a reachable ledge still gets you onto it | `mod/` (movement.kpf) | done |
 | Ladder catch: falling past a ladder grabs it | `mod/` (movement.kpf) | done |
 | Bigger player sword/blackjack hit spheres (0.15 -> 0.25 ft) | `dll/` (winmm.dll) | done |
-| Coyote time (150 ms) + jump buffer (100 ms) | `dll/` (winmm.dll) | done |
+| Coyote time (175 ms) + jump buffer (100 ms) | `dll/` (winmm.dll) | done |
 | Higher jump (x1.10 height) | `dll/` (winmm.dll) | done |
 | Air control: steer with the stick/keys in mid-air | `dll/` (winmm.dll) | done |
 | Rope catch: falling past a rope grabs it; let go, drop 6 ft, it catches you again | `dll/` (winmm.dll) | done |
@@ -62,7 +62,7 @@ shipped values back.
 |---|---|---|
 | `[Weapon] SphereRadius` | 0.25 | sword/blackjack hit radius in ft (game: 0.15) |
 | `[Jump] HeightScale` | 1.10 | jump height multiplier (game: 1.0, about 2.4 ft); also off ladders/ropes |
-| `[Jump] CoyoteMs` | 150 | a jump this many ms after walking off an edge still jumps (0 = off) |
+| `[Jump] CoyoteMs` | 175 | a jump this many ms after walking off an edge still jumps (0 = off) |
 | `[Jump] BufferMs` | 100 | a jump this many ms before landing jumps on touch-down (0 = off) |
 | `[Air] Control` | 1 | after a jump, steer toward the held direction until you land (not when walking off a ledge, not in water; 0 = off) |
 | `[Air] Accel` | 25 | how fast mid-air steering changes your speed, ft/s per second |

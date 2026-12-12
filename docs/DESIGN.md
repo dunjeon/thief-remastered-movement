@@ -38,7 +38,7 @@ Player sword/blackjack (creature `armsw2`): 4 spheres, radius **0.15 → 0.25 ft
 
 ### 4. Coyote time + jump buffer (DLL)
 - Wraps the `jump` and `jumpblock` input callbacks.
-- Coyote: a press up to **150 ms** after walking off an edge (`[Jump] CoyoteMs`) jumps.
+- Coyote: a press up to **175 ms** (150 until v0.20; user found presses at 167/184 ms just missed) after walking off an edge (`[Jump] CoyoteMs`) jumps.
 - Buffer: a press up to **100 ms** before landing (`[Jump] BufferMs`) jumps on touch-down.
 - Both call the engine's own jump function; its ground-contact check is routed through the DLL, which reports
   full contact only during these jumps.
