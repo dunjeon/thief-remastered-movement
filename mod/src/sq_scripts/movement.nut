@@ -38,7 +38,8 @@ const MV_CATCH_FALL_VZ = -2.0; // only while falling faster than this
 const MV_CATCH_JUMPOFF_MS = 500; // no catch this long after jumping off a ladder/rope
 const MV_CATCH_DROP_MS = 300;  // ... or after letting go of one (a short drop still lands; a long fall catches again)
 const MV_CATCH_MS = 120;       // the ease against the ladder
-const MV_SCAN_PER_FRAME = 200; // object ids looked at per frame (finds ladders; rays don't hit ladders)
+const MV_SCAN_PER_FRAME = 200; // object ids looked at per frame in the first pass (finds ladders; rays don't hit ladders)
+const MV_SCAN_SLOW = 10;       // ... and after that pass (only catches objects made or removed later)
 const MV_SCAN_MAX_ID = 12000;  // highest object id scanned
 
 class ThiefMovement
@@ -83,7 +84,8 @@ class ThiefMovement
 	m_climbList = null;        // known ladders: id -> { kind, size (box) }
 	m_lastCount = -1;          // debug: ladders known at the last "pass done" line
 	m_archIds = null;          // archetype name -> id (cache)
-	m_scanId = 1;              // next object id to look at (the scan runs a few hundred ids per frame)
+	m_scanId = 1;              // next object id to look at
+	m_scanFirst = true;        // still in the fast first pass after a mission start/load
 
 	constructor()
 	{
@@ -94,6 +96,18 @@ class ThiefMovement
 		m_climbable = {};
 		m_climbList = {};
 		m_archIds = {};
+	}
+
+	// Mission start or load: object ids mean other objects now, so forget them all and scan fast again.
+	function ScanReset()
+	{
+		m_climbable = {};
+		m_climbList = {};
+		m_archIds = {};
+		m_lastCount = -1;
+		m_scanId = 1;
+		m_scanFirst = true;
+		Log("scan: restarted");
 	}
 
 	function Log(s)
@@ -168,7 +182,8 @@ class ThiefMovement
 					m_archIds[arch] <- Object.Named(arch);
 				local a = m_archIds[arch];
 				local r = a != 0 && Object.InheritsFrom(id, a);
-				notes += format(" inherits %s=%s", arch, r ? "yes" : "no");
+				if (MV_DEBUG)
+					notes += format(" inherits %s=%s", arch, r ? "yes" : "no");
 				if (r && !kind)
 					kind = arch == "climbable" ? "ladder" : "rope";
 			}
@@ -177,7 +192,8 @@ class ThiefMovement
 		try
 		{
 			local r = Property.Possessed(id, "PhysRope");
-			notes += " PhysRope=" + (r ? "yes" : "no");
+			if (MV_DEBUG)
+				notes += " PhysRope=" + (r ? "yes" : "no");
 			if (r)
 				kind = "rope";             // ropes inherit "climbable" too: PhysRope decides
 		}
@@ -185,31 +201,40 @@ class ThiefMovement
 		try
 		{
 			local sides = Property.Get(id, "PhysAttr", "Climbable Sides");
-			notes += " sides=" + (sides == null ? "null" : sides.tostring());
+			if (MV_DEBUG)
+				notes += " sides=" + (sides == null ? "null" : sides.tostring());
 			if (!kind && sides != null && sides.tointeger() != 0)
 				kind = "ladder";
 		}
 		catch (e) { notes += " sides error: " + e.tostring(); }
 		m_climbable[id] <- kind;
-		local nm = "";
-		try { nm = Object.GetName(id) + ""; } catch (e) {}
-		try { nm += " / " + Object.GetName(Object.Archetype(id)); } catch (e) {}
-		if (kind)
+		if (MV_DEBUG && kind)
+		{
+			local nm = "";
+			try { nm = Object.GetName(id) + ""; } catch (e) {}
+			try { nm += " / " + Object.GetName(Object.Archetype(id)); } catch (e) {}
 			Log(format("object %d (%s): %s |%s", id, nm, kind, notes));
+		}
 		return kind;
 	}
 
-	// Background scan: a few hundred object ids per frame, forever. Highest id in any installed mission: 4815.
+	// Background scan: one fast pass after a mission start/load, then a few ids per frame.
+	// Highest id in any installed mission: 4815.
 	function ScanStep()
 	{
-		for (local n = 0; n < MV_SCAN_PER_FRAME; ++n)
+		local count = m_scanFirst ? MV_SCAN_PER_FRAME : MV_SCAN_SLOW;
+		for (local n = 0; n < count; ++n)
 		{
 			local id = m_scanId;
 			m_scanId = m_scanId >= MV_SCAN_MAX_ID ? 1 : m_scanId + 1;
-			if (m_scanId == 1 && m_climbList.len() != m_lastCount)
+			if (m_scanId == 1)
 			{
-				m_lastCount = m_climbList.len();
-				Log(format("scan: pass done, %d ladders known", m_lastCount));
+				m_scanFirst = false;
+				if (MV_DEBUG && m_climbList.len() != m_lastCount)
+				{
+					m_lastCount = m_climbList.len();
+					Log(format("scan: pass done, %d ladders known", m_lastCount));
+				}
 			}
 			local exists = false;
 			try { exists = Object.Exists(id); } catch (e) {}
@@ -251,6 +276,8 @@ class ThiefMovement
 		foreach (id, info in m_climbList)
 		{
 			local o = null, hd = 0.0;
+			// The slow scan may not have noticed yet that this one was removed.
+			try { if (!Object.Exists(id)) continue; } catch (e) { continue; }
 			try { o = Object.Position(id); hd = Object.Facing(id).z * PI / 180.0; } catch (e) { o = null; }
 			if (o == null)
 				continue;
@@ -647,6 +674,7 @@ class ThiefMovementPlayer extends SqRootScript
 {
 	function OnBeginScript()
 	{
+		::g_ThiefMovement.ScanReset();
 		ThiefMovementRegister();
 	}
 }

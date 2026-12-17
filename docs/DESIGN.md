@@ -28,7 +28,8 @@ The engine mantles only while jump is HELD; a tapped jump at a ledge bumps the w
 - Falling (< −2 ft/s) within 2.5 ft of a ladder's box: slid over 120 ms to 1.3 ft in front of its climbable
   face, facing it, then pushed in at 4 ft/s. Max 4 tries per fall. Not within 500 ms of jumping off / 300 ms of
   letting go of a ladder.
-- Ladders found by scanning object ids 1–12000, 200 per frame (rays don't hit ladders). Highest object id in
+- Ladders found by scanning object ids 1–12000: 200 per frame for one pass after a
+  mission start/load (caches cleared then), 10 per frame afterwards (rays don't hit ladders). Highest object id in
   any installed mission (stock + The Thief's Mission + 2 small FMs): 4815.
 - Engine does: the grab itself (its first-touch grab). Script does: lines the player up.
 
